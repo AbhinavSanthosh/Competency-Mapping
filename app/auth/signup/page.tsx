@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, CheckCircle2, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { BRAND, INK, MUTED } from '@/lib/config';
-import { getToken, postJson, saveSession } from '@/lib/auth/client';
+import { getMe, postJson, saveSession } from '@/lib/auth/client';
 
 type Form = {
   fullName: string;
@@ -56,7 +56,13 @@ export default function SignupPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (getToken()) router.replace('/dashboard');
+    let cancelled = false;
+    getMe().then((me) => {
+      if (!cancelled && me) router.replace('/dashboard');
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   const setField = <K extends keyof Form>(key: K, value: Form[K]) => {
@@ -104,16 +110,17 @@ export default function SignupPage() {
         return;
       }
 
-      if (data?.Existing) {
-        setNotice(data.Msg || 'If this email is already registered, we have sent you a login link.');
+      // New accounts get an httpOnly session cookie; existing accounts just
+      // receive a login link. Both responses look identical to JavaScript.
+      const me = await getMe();
+      if (me) {
+        saveSession(me);
+        toast.success('You are in. Starting your test...');
+        router.replace('/psychology-tests');
         return;
       }
 
-      if (data?.Token && data?.User) {
-        saveSession(data.Token, data.User);
-        toast.success('You are in. Starting your test...');
-        router.replace('/psychology-tests');
-      }
+      setNotice(data?.Msg || 'Check your email for the next step.');
     } catch (err: any) {
       toast.error(err?.message || 'Network error. Please try again.');
     } finally {
@@ -122,56 +129,15 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white lg:grid lg:grid-cols-2">
-      <aside className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between p-12 text-white"
-        style={{ background: `linear-gradient(160deg, ${INK} 0%, #123a75 55%, ${BRAND} 100%)` }}
-      >
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
-            <Brain className="h-6 w-6" />
-          </div>
-          <span className="text-lg font-semibold tracking-wide">MindLMS</span>
+    <div className="flex min-h-screen items-start justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-10 lg:items-center">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex justify-center">
+          <img src="/CAPS_logo.png" alt="CAPS" className="h-20 w-60 rounded-3xl object-contain" />
         </div>
 
-        <div className="max-w-md space-y-6">
-          <h1 className="text-4xl font-semibold leading-tight">Understand how you think.</h1>
-          <p className="text-white/75">
-            A short, science-backed assessment designed for students. Learn your strengths,
-            spot what to work on, and get a clear report in minutes.
-          </p>
-          <ul className="space-y-4 text-sm text-white/85">
-            <li className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-              Start the test straight away, no verification delay.
-            </li>
-            <li className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
-              Your report is private and linked only to your account.
-            </li>
-            <li className="flex items-start gap-3">
-              <Sparkles className="mt-0.5 h-5 w-5 shrink-0" />
-              Get your detailed report by email as well.
-            </li>
-          </ul>
-        </div>
-
-        <p className="text-xs text-white/50">
-          MindLMS by CAPS. Built for students.
-        </p>
-      </aside>
-
-      <main className="flex min-h-screen items-center justify-center px-5 py-12">
-        <div className="w-full max-w-md">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ backgroundColor: `${BRAND}1A` }}>
-              <Brain className="h-6 w-6" style={{ color: BRAND }} />
-            </div>
-            <span className="text-lg font-semibold" style={{ color: INK }}>MindLMS</span>
-          </div>
-
-          <Card className="border-0 shadow-none lg:shadow-xl lg:shadow-slate-200/60">
-            <CardContent className="p-0 lg:p-8">
-              <div className="mb-6 space-y-2">
+        <Card className="border-0 shadow-xl">
+          <CardContent className="p-8">
+            <div className="mb-6 space-y-2">
                 <h2 className="text-2xl font-semibold" style={{ color: INK }}>Create your account</h2>
                 <p className="text-sm" style={{ color: MUTED }}>
                   It takes less than a minute. Your test starts right after.
@@ -291,10 +257,9 @@ export default function SignupPage() {
                   Log in
                 </Link>
               </p>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, Check, Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -70,7 +70,7 @@ export default function SetPasswordPage() {
         }
         return;
       }
-      saveSession(data.Token, data.User);
+      saveSession(data.User);
       setSuccess(true);
       toast.success('Password set. You are logged in.');
       setTimeout(() => router.replace('/dashboard'), 1500);
@@ -82,13 +82,10 @@ export default function SetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 py-12" style={{ backgroundColor: '#F7F9FC' }}>
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-12">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: `${BRAND}1A` }}>
-            <Brain className="h-6 w-6" style={{ color: BRAND }} />
-          </div>
-          <span className="text-xl font-semibold" style={{ color: INK }}>MindLMS</span>
+        <div className="mb-6 flex justify-center">
+          <img src="/CAPS_logo.png" alt="CAPS" className="h-20 w-60 rounded-3xl object-contain" />
         </div>
 
         <Card className="border-0 shadow-xl shadow-slate-200/60">

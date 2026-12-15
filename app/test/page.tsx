@@ -8,9 +8,9 @@ import { AnimatePresence, motion, Reorder } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, Brain, CheckCircle, GripVertical, Loader2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { apiClient, getUser } from "@/lib/auth/apiClient";
+import { apiClient } from "@/lib/auth/apiClient";
 
-const API_BASE = `${process.env.NEXT_PUBLIC_API_URL}/api`;
+const API_BASE = `/backend/api`;
 
 /* ------------------------------------
    Types: separate MCQ vs Kolb option
@@ -328,12 +328,11 @@ export default function TestPage() {
     }
 
     const payload = serializeAnswersForSubmit(answers, surveyId || 'unknown');
-    const user = getUser();
 
     try {
       const response = await apiClient(`${API_BASE}/users/entry`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-username': user?.username },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
@@ -380,7 +379,7 @@ export default function TestPage() {
                 <p className="text-[#6B86B4] mt-2">{error || 'Test not found'}</p>
               </div>
               <div className="flex gap-2 justify-center">
-                <Button onClick={() => router.push('/tests')} variant="outline" className="border-[#6B86B4]">
+                <Button onClick={() => router.push('/psychology-tests')} variant="outline" className="border-[#6B86B4]">
                   Back to Tests
                 </Button>
                 <Button onClick={() => window.location.reload()} className="bg-[#2E58A6] hover:bg-[#032B61]">

@@ -1,19 +1,14 @@
-import { getAccessToken } from "./tokenManager";
-import { clearSession, getToken } from "./client";
+import { clearSession } from "./client";
 
+// Session auth is cookie-based (`cmp_session`, httpOnly). Requests go through
+// the same-origin `/backend` proxy, so no bearer token is needed or stored.
 export async function apiClient(path: string, options: RequestInit = {}) {
-  let token = getToken() || getAccessToken();
-
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(options.headers as Record<string, string> || {}),
+    ...((options.headers as Record<string, string>) || {}),
   };
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
-  let res = await fetch(path, {
+  const res = await fetch(path, {
     ...options,
     headers,
     credentials: "include",

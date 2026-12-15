@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, Loader2, XCircle } from 'lucide-react';
+import { Loader2, XCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,6 +11,18 @@ import { BRAND, INK, MUTED } from '@/lib/config';
 import { postJson, saveSession } from '@/lib/auth/client';
 
 type State = 'loading' | 'error';
+
+// Module-level guard: React Strict Mode mounts effects twice in dev, and a
+// one-time token must be consumed exactly once per page load.
+const inFlight = new Map<string, Promise<{ res: Response; data: any }>>();
+
+function consumeOnce(token: string) {
+  const existing = inFlight.get(token);
+  if (existing) return existing;
+  const request = postJson<any>('/auth/consume-link', { token });
+  inFlight.set(token, request);
+  return request;
+}
 
 export default function MagicLinkPage() {
   const router = useRouter();
@@ -27,13 +39,13 @@ export default function MagicLinkPage() {
         return;
       }
       try {
-        const { res, data } = await postJson<any>('/auth/consume-link', { token });
+        const { res, data } = await consumeOnce(token);
         if (cancelled) return;
         if (!res.ok || !data?.Token) {
           setState('error');
           return;
         }
-        saveSession(data.Token, data.User);
+        saveSession(data.User);
         router.replace('/dashboard');
       } catch {
         if (!cancelled) setState('error');
@@ -47,13 +59,10 @@ export default function MagicLinkPage() {
   }, [router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 py-12" style={{ backgroundColor: '#F7F9FC' }}>
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-12">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: `${BRAND}1A` }}>
-            <Brain className="h-6 w-6" style={{ color: BRAND }} />
-          </div>
-          <span className="text-xl font-semibold" style={{ color: INK }}>MindLMS</span>
+        <div className="mb-6 flex justify-center">
+          <img src="/CAPS_logo.png" alt="CAPS" className="h-20 w-60 rounded-3xl object-contain" />
         </div>
 
         <Card className="border-0 shadow-xl shadow-slate-200/60">

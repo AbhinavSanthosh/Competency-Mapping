@@ -3,16 +3,23 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { BRAND, INK, MUTED } from '@/lib/config';
-import { getToken, postJson, saveSession } from '@/lib/auth/client';
+import { getMe, postJson, saveSession } from '@/lib/auth/client';
+
+// Only allow same-origin absolute paths; reject protocol-relative and
+// backslash tricks like `//evil.com` or `/\evil.com`.
+function safeNextPath(value: string | null) {
+  if (!value || !value.startsWith('/')) return '/dashboard';
+  if (value.startsWith('//') || value.startsWith('/\\')) return '/dashboard';
+  return value;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,21 +29,24 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [linkLoading, setLinkLoading] = useState(false);
   const [forgotLoading, setForgotLoading] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [next, setNext] = useState('/dashboard');
 
   useEffect(() => {
-    if (getToken()) router.replace('/dashboard');
+    let cancelled = false;
+    getMe().then((me) => {
+      if (!cancelled && me) router.replace('/dashboard');
+    });
     const params = new URLSearchParams(window.location.search);
-    const target = params.get('next');
-    if (target && target.startsWith('/')) setNext(target);
+    setNext(safeNextPath(params.get('next')));
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault();
-    setNotice(null);
     if (!emailValid || !password) {
       toast.error('Enter your email and password');
       return;
@@ -51,7 +61,7 @@ export default function LoginPage() {
         toast.error(data?.Msg || 'Invalid email or password');
         return;
       }
-      saveSession(data.Token, data.User);
+      saveSession(data.User);
       router.replace(next);
     } catch (err: any) {
       toast.error(err?.message || 'Network error. Please try again.');
@@ -67,12 +77,10 @@ export default function LoginPage() {
     }
     const setBusy = kind === 'magic' ? setLinkLoading : setForgotLoading;
     setBusy(true);
-    setNotice(null);
     try {
-      const { data } = await postJson<any>(kind === 'magic' ? '/auth/magic-link' : '/auth/forgot', {
+      await postJson<any>(kind === 'magic' ? '/auth/magic-link' : '/auth/forgot', {
         email: email.trim(),
       });
-      setNotice(data?.Msg || 'If your email is registered, we sent you a link.');
     } catch (err: any) {
       toast.error(err?.message || 'Network error. Please try again.');
     } finally {
@@ -81,13 +89,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 py-12" style={{ backgroundColor: '#F7F9FC' }}>
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-12">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: `${BRAND}1A` }}>
-            <Brain className="h-6 w-6" style={{ color: BRAND }} />
-          </div>
-          <span className="text-xl font-semibold" style={{ color: INK }}>MindLMS</span>
+        <div className="mb-6 flex justify-center">
+          <img src="/CAPS_logo.png" alt="CAPS" className="h-20 w-60 rounded-3xl object-contain" />
         </div>
 
         <Card className="border-0 shadow-xl shadow-slate-200/60">
@@ -96,12 +101,6 @@ export default function LoginPage() {
               <h1 className="text-2xl font-semibold" style={{ color: INK }}>Welcome back</h1>
               <p className="text-sm" style={{ color: MUTED }}>Log in to view your results.</p>
             </div>
-
-            {notice && (
-              <Alert className="mb-5 border-emerald-200 bg-emerald-50 text-emerald-800">
-                <AlertDescription>{notice}</AlertDescription>
-              </Alert>
-            )}
 
             <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div className="space-y-1.5">
