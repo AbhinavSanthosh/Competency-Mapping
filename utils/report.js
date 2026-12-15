@@ -11,26 +11,46 @@ function scoreTraits(result) {
       trait: item.trait || 'Score',
       description: item.description || '',
       score: toNumber(item.score),
+      max: toNumber(item.max),
     }))
     .filter((item) => item.score !== null);
-
-  const maxTrait = traits.reduce((max, item) => Math.max(max, Math.abs(item.score)), 0) || 1;
 
   return traits
     .map((item) => ({
       ...item,
-      percent: Math.max(0, Math.min(100, Math.round((Math.abs(item.score) / maxTrait) * 100))),
+      // Only show a percentage when the test defines a real maximum for the
+      // trait. Inventing one (e.g. relative to the best trait) is misleading.
+      percent:
+        item.max && item.max > 0
+          ? Math.max(0, Math.min(100, Math.round((Math.abs(item.score) / item.max) * 100)))
+          : null,
     }))
     .sort((a, b) => b.score - a.score);
+}
+
+function maxScoreOf(result, test) {
+  const candidates = [
+    result.maxScore,
+    result.totalPossible,
+    result.max,
+    result.advanced && result.advanced.maxScore,
+    test && test.maxScore,
+    test && test.totalPossible,
+  ];
+  for (const candidate of candidates) {
+    const value = toNumber(candidate);
+    if (value !== null && value > 0) return value;
+  }
+  return null;
 }
 
 function buildReport({ result, test, user, attemptId }) {
   const traits = scoreTraits(result);
   const score = Math.round(traits.reduce((sum, item) => sum + item.score, 0));
-  const maxPossible = traits.length
-    ? traits.length * Math.max(100, traits[0].score)
-    : 100;
-  const percent = maxPossible > 0 ? Math.min(100, Math.round((score / maxPossible) * 100)) : 0;
+  const maxScore = maxScoreOf(result, test);
+  const percent = maxScore
+    ? Math.min(100, Math.round((score / maxScore) * 100))
+    : null;
 
   const strengths = traits.slice(0, 3).map((item) => item.trait);
   const weaknesses = traits

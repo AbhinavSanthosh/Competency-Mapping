@@ -12,6 +12,7 @@ function signSession(user) {
       username: user.username,
       email: user.email,
       roles: user.roles || ['student'],
+      tv: Number(user.tokenVersion) || 0,
     },
     process.env.JWT_SECRET,
     { expiresIn: `${SESSION_DAYS}d` }
@@ -52,13 +53,32 @@ function tokenFromRequest(req) {
   return null;
 }
 
-async function resolveUser(req) {
+async function verifySession(req) {
   const payload = verifyToken(tokenFromRequest(req));
   if (!payload) return null;
   const User = require('../models/Login');
   const id = payload.sub || payload.id;
   if (!id) return null;
-  return User.findById(id).lean();
+  const user = await User.findById(id).lean();
+  if (!user) return null;
+  const tokenVersion = Number(payload.tv) || 0;
+  if (tokenVersion !== (Number(user.tokenVersion) || 0)) return null;
+  return { payload, user };
+}
+
+async function resolveUser(req) {
+  const session = await verifySession(req);
+  return session ? session.user : null;
+}
+
+async function revokeSessions(user) {
+  if (!user) return null;
+  const User = require('../models/Login');
+  return User.findByIdAndUpdate(
+    user._id || user.id,
+    { $inc: { tokenVersion: 1 } },
+    { new: true }
+  ).lean();
 }
 
 function publicUser(user) {
@@ -85,6 +105,8 @@ module.exports = {
   clearSessionCookie,
   verifyToken,
   tokenFromRequest,
+  verifySession,
   resolveUser,
+  revokeSessions,
   publicUser,
 };

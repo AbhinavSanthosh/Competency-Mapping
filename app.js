@@ -65,6 +65,12 @@ try {
 
 // -------------------- ENV --------------------
 dotenv.config({ path: './.env' });
+
+// Behind a reverse proxy / Vercel rewrite, req.ip must come from X-Forwarded-For
+// or every user shares the proxy's IP for rate limiting.
+// Set TRUST_PROXY_HOPS=0 when the app is directly exposed.
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
+
 const allowedOrigins = [
   process.env.FRONTEND_ORIGIN, // https://competency-mapping.vercel.app
   "http://localhost:3000",

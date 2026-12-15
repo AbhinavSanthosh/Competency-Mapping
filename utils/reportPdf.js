@@ -61,9 +61,11 @@ function drawTraits(doc, report, startY) {
       y = PAGE_MARGIN;
     }
     doc.fillColor(INK).font('Helvetica').fontSize(11).text(trait.trait, PAGE_MARGIN, y, { width: 130 });
-    doc.fillColor(TRACK).roundedRect(PAGE_MARGIN + 140, y + 1, barWidth, 8, 4).fill();
-    const filled = Math.max(4, (barWidth * trait.percent) / 100);
-    doc.fillColor(BRAND).roundedRect(PAGE_MARGIN + 140, y + 1, filled, 8, 4).fill();
+    if (trait.percent !== null && trait.percent !== undefined) {
+      doc.fillColor(TRACK).roundedRect(PAGE_MARGIN + 140, y + 1, barWidth, 8, 4).fill();
+      const filled = Math.max(4, (barWidth * trait.percent) / 100);
+      doc.fillColor(BRAND).roundedRect(PAGE_MARGIN + 140, y + 1, filled, 8, 4).fill();
+    }
     doc.fillColor(MUTED).fontSize(10).text(String(trait.score), PAGE_MARGIN + 140 + barWidth + 10, y - 1);
     y += 26;
   }
