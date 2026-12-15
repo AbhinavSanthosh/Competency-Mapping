@@ -67,14 +67,17 @@ try {
 dotenv.config({ path: './.env' });
 const allowedOrigins = [
   process.env.FRONTEND_ORIGIN, // https://competency-mapping.vercel.app
-  "http://localhost:3000"
-];
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001"
+].filter(Boolean);
 
 
 
 // -------------------- CORS --------------------
 app.use(function (req, res, next) {
-const origin = req.headers.origin;
+  const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
   }

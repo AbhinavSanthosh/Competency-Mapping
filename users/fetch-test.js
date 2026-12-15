@@ -1,14 +1,15 @@
 // routes/fetch-test.js
 const express = require('express');
 const router = express.Router();
-const mongoose = require('mongoose');
+const TestIndex = require("../models/TestIndex");
 
 // 🔥 Prometheus Function Timer
 const startTimer = require('../utils/timer');
 
 // 🔥 Redis Cache
 const cache = require('../utils/cache');
-
+const readCache = require("../utils/readCache");
+const writeCache = require("../utils/writeCache");
 
 // =================================================================
 // ===================== INTERNAL HANDLER: GET ALL TESTS ============
@@ -16,43 +17,21 @@ const cache = require('../utils/cache');
 async function handleGetAllTests(req, res) {
   const t_total = startTimer("tests_get_all_total");
 
-  try {
-    const t_collection = startTimer("tests_get_all_select_collection");
-    const collection = mongoose.connection.collection('test_index');
-    t_collection();
-
-    const t_query = startTimer("tests_get_all_db_query");
-    const data = await collection.find(
-      {},
-      {
-        projection: {
-          _id: 0,
-          surveyId: 1,
-          description: 1,
-          name: 1,
-          duration: 1,
-          level: 1,
-          recommended: 1
-        }
-      }
-    ).toArray();
-    t_query();
-
-    const t_response = startTimer("tests_get_all_format_response");
-    const responseObj = { status: true, error: false, data };
-    t_response();
-
+  const cacheKey = "tests:all:v1";
+  const cached = await readCache(cacheKey);
+  if (cached) {
     t_total();
-    return res.status(200).json(responseObj);
-
-  } catch (err) {
-    t_total();
-    return res.status(500).json({
-      status: false,
-      error: true,
-      message: err.message
-    });
+    return res.json(cached);
   }
+  const data = await TestIndex.find({})
+    .select("surveyId description name duration level recommended type")
+    .lean();
+
+  const responseObj = { status: true, error: false, data };
+
+  await writeCache(cacheKey, 86400, responseObj);
+  t_total();
+  return res.json(responseObj);
 }
 
 
@@ -60,39 +39,38 @@ async function handleGetAllTests(req, res) {
 // =================================================================
 // ================= INTERNAL HANDLER: GET ONE TEST BY ID ===========
 // =================================================================
+
 async function handleGetOneTest(req, res) {
   const t_total = startTimer("tests_get_one_total");
 
   try {
+    // -------------------- PARAM EXTRACTION --------------------
     const t_extract = startTimer("tests_get_one_extract_params");
     const id = (req.params.id || req.body.id || "").trim();
     t_extract();
 
     if (!id) {
-      return res.status(400).json({ status: false, message: "Missing surveyId" });
+      return res.status(400).json({
+        status: false,
+        message: "Missing surveyId"
+      });
     }
 
-    const t_collection = startTimer("tests_get_one_select_collection");
-    const collection = mongoose.connection.collection('test_index');
-    t_collection();
+    // -------------------- CACHE READ --------------------
+    const cacheKey = `tests:single:${id}:v1`;
 
+    const cached = await readCache(cacheKey);
+    if (cached) {
+      t_total();
+      return res.json(cached);
+    }
+
+
+    // -------------------- DB QUERY --------------------
     const t_query = startTimer("tests_get_one_db_query");
-    const data = await collection.find(
-      { surveyId: id },
-      {
-        projection: {
-          _id: 0,
-          surveyId: 1,
-          name: 1,
-          description: 1,
-          categories: 1,
-          totalQuestions: 1,
-          scoringMethod: 1,
-          questions: 1,
-          updatedAt: 1
-        }
-      }
-    ).toArray();
+    const data = await TestIndex.find({ surveyId: id })
+      .select("surveyId name description categories totalQuestions scoringMethod questions updatedAt type")
+      .lean();
     t_query();
 
     if (!data.length) {
@@ -104,6 +82,7 @@ async function handleGetOneTest(req, res) {
       });
     }
 
+    // -------------------- RESPONSE FORMAT --------------------
     const t_response = startTimer("tests_get_one_format_response");
     const responseObj = {
       status: true,
@@ -112,6 +91,9 @@ async function handleGetOneTest(req, res) {
       data
     };
     t_response();
+
+    // -------------------- CACHE WRITE --------------------
+    await writeCache(cacheKey, 86400, responseObj);
 
     t_total();
     return res.status(200).json(responseObj);
@@ -128,17 +110,17 @@ async function handleGetOneTest(req, res) {
 
 
 
+
 // =================================================================
 // ===================== ROUTING LAYER (GET + POST + CACHE) =========
 // =================================================================
 
 // GET ALL TESTS — cached for 300s
-router.get('/', cache(300), handleGetAllTests);
-router.post('/', cache(300), handleGetAllTests);  // backward compatibility
+router.post('/', handleGetAllTests);
+router.get('/', handleGetAllTests);
 
-// GET ONE TEST — cached for 300s
-router.get('/:id', cache(300), handleGetOneTest);
-router.post('/:id', cache(300), handleGetOneTest); // backward compatibility
+router.post('/:id', handleGetOneTest);
+router.get('/:id', handleGetOneTest);
 
 
 module.exports = router;
