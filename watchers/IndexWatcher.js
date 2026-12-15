@@ -3,8 +3,18 @@ const mongoose = require("mongoose");
 const Test = require("../models/TestsSchema");
 const Question = require("../models/questionsSchema");
 const indexQueue = require("../queues/indexQueue");
+const { redisClient } = require("../database/redis");
 
 const INDEX_COLLECTION = "test_index";
+
+async function invalidateTestCache(surveyId) {
+  try {
+    await redisClient.del("tests:all:v1");
+    if (surveyId) await redisClient.del(`tests:single:${surveyId}:v1`);
+  } catch (err) {
+    console.error("⚠️ Cache invalidation failed:", err.message);
+  }
+}
 
 async function buildSingleTestIndex(surveyId) {
   try {
@@ -31,6 +41,7 @@ async function buildSingleTestIndex(surveyId) {
     const testIndexDoc = {
       surveyId: test.surveyId,
       name: test.name,
+      type: test.type || "psychological",
       description: test.description,
       categories: test.categories,
       totalQuestions: test.totalQuestions,
@@ -49,6 +60,8 @@ async function buildSingleTestIndex(surveyId) {
         { $set: testIndexDoc },
         { upsert: true }
       );
+
+    await invalidateTestCache(test.surveyId);
 
     console.log(`✅ Indexed: ${test.name}`);
   } catch (err) {
