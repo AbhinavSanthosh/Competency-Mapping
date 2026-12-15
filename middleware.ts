@@ -1,37 +1,34 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+const PUBLIC_PREFIXES = ["/auth/", "/_next", "/backend"];
+const PUBLIC_FILES = ["/favicon.ico"];
+
 export function middleware(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
 
-  // Public routes (no protection)
-  const isPublic =
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/auth/login") ||
-    pathname.startsWith("/auth/signup") ||
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/favicon") ||
-    pathname.startsWith("/api/auth"); // Let login API through
-
-  if (isPublic) return NextResponse.next();
-
-  // PROTECTED ROUTES ↓↓↓
-const token = req.cookies.get("accessToken")?.value;
-
-  if (!token) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/auth/login";
-    return NextResponse.redirect(url);
+  if (
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+    PUBLIC_FILES.includes(pathname)
+  ) {
+    return NextResponse.next();
   }
 
-  return NextResponse.next();
+  const hasSession =
+    Boolean(req.cookies.get("cmp_session")?.value) ||
+    Boolean(req.cookies.get("accessToken")?.value);
+
+  if (hasSession) return NextResponse.next();
+
+  const url = req.nextUrl.clone();
+  url.pathname = "/auth/login";
+  url.search = "";
+  if (pathname !== "/") {
+    url.searchParams.set("next", `${pathname}${search}`);
+  }
+  return NextResponse.redirect(url);
 }
 
 export const config = {
-  matcher: [
-    "/dashboard/:path*",
-    "/profile/:path*",
-    "/tests/:path*",
-    "/api/users/:path*",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
 };

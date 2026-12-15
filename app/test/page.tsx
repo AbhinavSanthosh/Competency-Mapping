@@ -342,7 +342,8 @@ export default function TestPage() {
 
       if ((result.Status && !result.Error) || (result.status && !result.error)) {
         localStorage.removeItem(BUFFER_KEY);
-        router.push('/result');
+        const attemptId = result.attemptId || result.AttemptId || result.Id;
+        router.push(attemptId ? `/results/${attemptId}` : '/results');
       } else {
         console.error('❌ Server error:', result.ErrMsg || result.message || result);
       }
