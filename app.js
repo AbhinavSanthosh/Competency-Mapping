@@ -84,7 +84,7 @@ app.use(function (req, res, next) {
     res.header("Access-Control-Allow-Credentials", "true");
     res.header(
         "Access-Control-Allow-Headers",
-        "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-username, x-email, x-token"
+        "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-username, x-email, x-token, x-csrf-token"
     );
     res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
 
@@ -99,6 +99,7 @@ app.use(bodyParser.json());
 
 
 // -------------------- ROUTES --------------------
+app.use("/auth", require('./auth/accounts'));
 app.use("/auth", require('./auth/login'));
 app.use("/auth/sign-up", require('./auth/registeration'));
 

@@ -9,6 +9,12 @@ const traitBreakdownSchema = new mongoose.Schema({
 const ResultSchema = new mongoose.Schema({
   surveyId: { type: String, ref: 'Test', required: true },
   userId: { type: String, ref: 'User', required: true },
+  user_id: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+    index: true,
+  },
   attemptId: { type: mongoose.Schema.Types.ObjectId, ref: 'SurveyResponse', required: true },
   overallSummary: String,
   traitBreakdown: [traitBreakdownSchema],

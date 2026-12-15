@@ -41,3 +41,6 @@ next-env.d.ts
 node_modules/
 backend/node_modules/
 frontend/node_modules/
+# local runtime artifacts
+/data
+/dump.rdb

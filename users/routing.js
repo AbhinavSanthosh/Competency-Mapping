@@ -2,6 +2,9 @@
 const express = require('express');
 const app = express.Router();
 const jwt = require('jsonwebtoken');
+const cookieParser = require('cookie-parser');
+
+app.use(cookieParser());
 
 // 🔥 Prometheus Function Timer
 const startTimer = require('../utils/timer');
@@ -24,7 +27,8 @@ app.use('/', (req, res, next) => {
     
     const t_auth = startTimer("users_root_middleware_auth");
     const auth = req.headers.authorization || "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+    const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+    const token = bearer || (req.cookies && req.cookies.cmp_session) || null;
 
     if (!token) {
         t_auth();
@@ -67,6 +71,10 @@ t_result_load();
 const t_fetch_tests_load = startTimer("users_root_mount_fetchTests");
 app.use('/fetch-tests', require('./fetch-test')); 
 t_fetch_tests_load();
+
+const t_attempts_load = startTimer("users_root_mount_attempts");
+app.use('/attempts', require('./reports'));
+t_attempts_load();
 
 
 // exporting the module

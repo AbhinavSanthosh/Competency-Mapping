@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-const { generateResultFromSurvey } = require('../utils/resultGenerator');
 
 const answerSchema = new mongoose.Schema({
   questionId: { type: String, ref: 'Question', required: true },
@@ -40,6 +39,12 @@ const answerSchema = new mongoose.Schema({
 
 const SurveyResponseSchema = new mongoose.Schema({
   username: { type: String, ref: 'User', required: true },
+  user_id: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+    index: true,
+  },
   surveyId: { type: String, ref: 'Test', required: true },
   answers: [answerSchema],
   scores: { type: Map, of: Number },

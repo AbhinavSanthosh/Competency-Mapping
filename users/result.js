@@ -21,6 +21,15 @@ function resolveParams(req) {
   };
 }
 
+function ownsUser(req, userId) {
+  const user = req.user || {};
+  if (!userId) return false;
+  if (String(userId) === String(user.sub || user.id || '')) return true;
+  if (user.email && String(userId) === String(user.email)) return true;
+  if (user.username && String(userId) === String(user.username)) return true;
+  return false;
+}
+
 
 
 // ============================================================
@@ -39,6 +48,11 @@ async function handleGetSingleResult(req, res) {
         Status: false,
         Msg: "Missing userId / attemptId"
       });
+    }
+
+    if (!ownsUser(req, userId)) {
+      t_total();
+      return res.status(403).json({ Status: false, Msg: "Forbidden" });
     }
 
     // ---------------- CACHE READ ----------------
@@ -113,6 +127,11 @@ async function handleGetAllResults(req, res) {
         Status: false,
         Msg: "Missing userId"
       });
+    }
+
+    if (!ownsUser(req, userId)) {
+      t_total();
+      return res.status(403).json({ Status: false, Msg: "Forbidden" });
     }
 
     // ---------------- CACHE READ ----------------

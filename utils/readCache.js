@@ -7,7 +7,15 @@ const gunzip = promisify(zlib.gunzip);
 
 async function readCache(key) {
   const t_read = startTimer("cache_read");
-  const compressed = await redisClient.getBuffer(key); // IMPORTANT
+  let compressed = null;
+
+  try {
+    compressed = await redisClient.getBuffer(key); // IMPORTANT
+  } catch (err) {
+    t_read();
+    console.error("Cache read failed:", err.message);
+    return null;
+  }
   t_read();
 
   if (!compressed) {

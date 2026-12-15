@@ -34,7 +34,13 @@ app.post('/', async (req, res) => {
   const t_extract = startTimer("survey_extract");
   const surveyId = req.body.surveyId;
   const ans = req.body.ans;
-  const username = req.headers['x-username'];
+  const headerUsername = req.headers['x-username'];
+  const sessionUser = req.user || {};
+  const username =
+    (typeof headerUsername === 'string' && headerUsername.trim()) ||
+    sessionUser.username ||
+    sessionUser.email;
+  const userId = sessionUser.sub || sessionUser.id || null;
   t_extract();
 
   console.log('📩 Incoming response:', { surveyId, ans, username });
@@ -75,6 +81,7 @@ app.post('/', async (req, res) => {
     const t_prepare = startTimer("survey_prepare_doc");
     const newResponse = new SurveyResponse({
       username,               // userId / studentId
+      user_id: userId,
       surveyId: surveyId,     // testId
       answers: ans,
       scores: {},             // optional scoring
