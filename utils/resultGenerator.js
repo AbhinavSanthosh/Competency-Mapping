@@ -84,7 +84,11 @@ async function generateResultFromSurvey(surveyResponse) {
 
   // Load test + questions
   const test = await Test.findOne({ surveyId }).lean();
-  if (!test) throw new Error(`No test found for surveyId: ${surveyId}`);
+  if (!test) {
+    throw new Error(
+      `No test found for surveyId: ${surveyId} in database "${mongoose.connection.name}"`
+    );
+  }
 
   const questions = await Question.find({ surveyId }).lean();
   if (!questions.length) throw new Error(`No questions found for surveyId: ${surveyId}`);

@@ -2,6 +2,7 @@
 const express = require('express');
 const app = express.Router();
 const SurveyResponse = require("./../models/suvey-response");
+const Test = require('../models/TestsSchema');
 const Joi = require('joi');
 
 // 🔥 Prometheus function timer
@@ -77,6 +78,21 @@ app.post('/', async (req, res) => {
   }
 
   try {
+    // 2.5️⃣ Make sure this database actually contains the survey. This catches
+    // a misconfigured MONGO_URI before responses are written to an empty DB.
+    const testExists = await Test.exists({ surveyId });
+    if (!testExists) {
+      console.error(
+        `❌ Rejected survey ${surveyId}: test not found in database "${Test.db?.name || 'unknown'}"`
+      );
+      t_total();
+      return res.status(400).json({
+        Status: false,
+        Error: true,
+        Msg: 'Unknown or unavailable surveyId'
+      });
+    }
+
     // 3️⃣ Prepare document
     const t_prepare = startTimer("survey_prepare_doc");
     const newResponse = new SurveyResponse({

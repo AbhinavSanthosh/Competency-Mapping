@@ -24,7 +24,11 @@ async function connectDB() {
             autoIndex: false,        // IMPORTANT for performance in prod
         });
 
-        console.log('✅ MongoDB connected successfully');
+        const dbName = mongoose.connection.name;
+        console.log(`✅ MongoDB connected successfully (database: ${dbName})`);
+        if (dbName === 'test') {
+            console.warn('⚠️ Connected to the "test" database. Check MONGO_URI if this is production.');
+        }
     } catch (error) {
         console.error('❌ MongoDB connection error:', error.message);
         setTimeout(connectDB, 5000); // Retry every 5 seconds
