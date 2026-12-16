@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { logout } from '@/lib/auth/client';
+import { CapsIcon } from '@/components/brand/CapsBrand';
 import {
   BarChart3,
   BookOpen,
@@ -49,8 +50,8 @@ export function Sidebar({ userRole = 'student' }: SidebarProps) {
       <div className="flex h-14 items-center border-b px-4 lg:h-[60px] lg:px-6
       ">
         <Link href="/dashboard" className="flex items-center gap-2 font-semibold">
-          <Brain className="h-6 w-6 text-[#2E58A6]" />
-          <span className="text-[#032B61]">MindLMS</span>
+          <CapsIcon className="h-8 w-8" priority />
+          <span className="text-[17px] tracking-tight text-[#032B61]">CAPS</span>
         </Link>
       </div>
       <div className="flex-1">

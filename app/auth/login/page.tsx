@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { CapsLogo } from '@/components/brand/CapsBrand';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -83,11 +84,8 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center px-5 py-12" style={{ backgroundColor: '#F7F9FC' }}>
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: `${BRAND}1A` }}>
-            <Brain className="h-6 w-6" style={{ color: BRAND }} />
-          </div>
-          <span className="text-xl font-semibold" style={{ color: INK }}>MindLMS</span>
+        <div className="mb-8 flex items-center justify-center">
+          <CapsLogo className="h-12 w-auto" priority />
         </div>
 
         <Card className="border-0 shadow-xl shadow-slate-200/60">

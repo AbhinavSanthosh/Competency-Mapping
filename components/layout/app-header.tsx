@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Brain, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 
+import { CapsIcon } from '@/components/brand/CapsBrand';
 import { Button } from '@/components/ui/button';
 import { BRAND, INK } from '@/lib/config';
 import { firstName, logout, SessionUser } from '@/lib/auth/client';
@@ -27,14 +28,9 @@ export function AppHeader({ user }: AppHeaderProps) {
     <header className="border-b border-slate-200/70 bg-white">
       <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
         <Link href="/riasec" className="flex items-center gap-2.5">
-          <div
-            className="flex h-9 w-9 items-center justify-center rounded-xl"
-            style={{ backgroundColor: `${BRAND}17` }}
-          >
-            <Brain className="h-5 w-5" style={{ color: BRAND }} />
-          </div>
+          <CapsIcon className="h-9 w-9" priority />
           <span className="text-[17px] font-semibold tracking-tight" style={{ color: INK }}>
-            MindLMS
+            CAPS
           </span>
         </Link>
         <div className="flex items-center gap-3">

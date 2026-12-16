@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, CheckCircle2, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
+import { CheckCircle2, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { CapsLogo } from '@/components/brand/CapsBrand';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -111,7 +112,7 @@ export default function SignupPage() {
 
       if (data?.Token && data?.User) {
         saveSession(data.Token, data.User);
-        toast.success('Account ready. Welcome to MindLMS');
+        toast.success('Account ready. Welcome to CAPS');
         router.replace('/riasec');
       }
     } catch (err: any) {
@@ -126,11 +127,8 @@ export default function SignupPage() {
       <aside className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between p-12 text-white"
         style={{ background: `linear-gradient(160deg, ${INK} 0%, #123a75 55%, ${BRAND} 100%)` }}
       >
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
-            <Brain className="h-6 w-6" />
-          </div>
-          <span className="text-lg font-semibold tracking-wide">MindLMS</span>
+        <div className="inline-flex w-fit items-center rounded-xl bg-white px-4 py-3 shadow-sm">
+          <CapsLogo className="h-9 w-auto" priority />
         </div>
 
         <div className="max-w-md space-y-6">
@@ -156,17 +154,14 @@ export default function SignupPage() {
         </div>
 
         <p className="text-xs text-white/50">
-          MindLMS by CAPS. Built for students.
+          CAPS. Built for students.
         </p>
       </aside>
 
       <main className="flex min-h-screen items-center justify-center px-5 py-12">
         <div className="w-full max-w-md">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ backgroundColor: `${BRAND}1A` }}>
-              <Brain className="h-6 w-6" style={{ color: BRAND }} />
-            </div>
-            <span className="text-lg font-semibold" style={{ color: INK }}>MindLMS</span>
+          <div className="mb-8 flex items-center lg:hidden">
+            <CapsLogo className="h-10 w-auto" priority />
           </div>
 
           <Card className="border-0 shadow-none lg:shadow-xl lg:shadow-slate-200/60">

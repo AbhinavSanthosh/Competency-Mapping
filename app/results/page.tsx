@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Brain, Download, FileText, Loader2, LogOut, Mail, Plus } from 'lucide-react';
+import { Download, FileText, Loader2, LogOut, Mail, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { CapsIcon } from '@/components/brand/CapsBrand';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -114,8 +115,8 @@ export default function MyResultsPage() {
       <header className="border-b bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
           <Link href="/riasec" className="flex items-center gap-2">
-            <Brain className="h-6 w-6" style={{ color: BRAND }} />
-            <span className="font-semibold" style={{ color: INK }}>MindLMS</span>
+            <CapsIcon className="h-8 w-8" priority />
+            <span className="font-semibold" style={{ color: INK }}>CAPS</span>
           </Link>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm sm:block" style={{ color: MUTED }}>

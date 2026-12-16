@@ -6,8 +6,13 @@ import { Toaster } from '@/components/ui/sonner';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Mind LMS',
+  title: 'CAPS',
   description: 'Prototype created by Tech Tank - CAPS',
+  icons: {
+    icon: [{ url: '/ICON.png', type: 'image/png' }],
+    shortcut: ['/ICON.png'],
+    apple: [{ url: '/ICON.png', type: 'image/png' }],
+  },
 };
 
 export default function RootLayout({
