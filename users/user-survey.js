@@ -7,6 +7,17 @@ const Joi = require('joi');
 
 // 🔥 Prometheus function timer
 const startTimer = require('../utils/timer');
+const { createUserRateLimiter, getRateLimitConfig } = require('../utils/userRateLimit');
+
+const rateLimitConfig = getRateLimitConfig();
+const entryBurstLimiter = createUserRateLimiter({
+  prefix: 'user:rl:entry:burst',
+  ...rateLimitConfig.entryBurst,
+});
+const entryDailyLimiter = createUserRateLimiter({
+  prefix: 'user:rl:entry:daily',
+  ...rateLimitConfig.entryDaily,
+});
 
 // ===================
 // Validation schema
@@ -29,7 +40,7 @@ const responseSchema = Joi.object({
 // =====================
 // SAVE SURVEY RESPONSE
 // =====================
-app.post('/', async (req, res) => {
+app.post('/', entryBurstLimiter, entryDailyLimiter, async (req, res) => {
   const t_total = startTimer("survey_total");
 
   const t_extract = startTimer("survey_extract");

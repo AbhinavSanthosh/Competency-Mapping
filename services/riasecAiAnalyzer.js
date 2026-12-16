@@ -5,6 +5,7 @@ const DEFAULT_MODEL = 'gpt-5-mini';
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_RETRIES = 2;
 const MAX_COMPLETION_TOKENS = 6000;
+const REASONING_EFFORT = 'low';
 
 // IMPORTANT: This prefix must remain 100% static. Never interpolate user data,
 // attempt IDs, scores, timestamps, or any per-request value into this string.
@@ -404,6 +405,7 @@ async function generateRiasecAiAnalysis({ attemptId = null, payload = {} } = {})
         response_format: RIASEC_RESPONSE_FORMAT,
         prompt_cache_key: PROMPT_CACHE_KEY,
         max_completion_tokens: MAX_COMPLETION_TOKENS,
+        reasoning_effort: REASONING_EFFORT,
       });
 
       const content = response?.choices?.[0]?.message?.content;
@@ -426,16 +428,19 @@ async function generateRiasecAiAnalysis({ attemptId = null, payload = {} } = {})
   const cacheHitRatePct =
     promptTokens > 0 ? Math.round((cachedTokens / promptTokens) * 10000) / 100 : 0;
   const completionTokens = usage.completion_tokens || 0;
+  const reasoningTokens = usage?.completion_tokens_details?.reasoning_tokens ?? 0;
   const durationMs = Date.now() - start;
 
   const telemetry = {
     event: 'riasec_ai_telemetry',
     attemptId: attemptId == null ? null : String(attemptId),
     model,
+    reasoningEffort: REASONING_EFFORT,
     promptTokens,
     cachedTokens,
     cacheHitRatePct,
     completionTokens,
+    reasoningTokens,
     durationMs,
   };
 
@@ -455,6 +460,7 @@ module.exports = {
   DEFAULT_MODEL,
   REQUEST_TIMEOUT_MS,
   MAX_RETRIES,
+  REASONING_EFFORT,
   STATIC_DEVELOPER_PROMPT,
   RIASEC_ANALYSIS_SCHEMA,
   RIASEC_RESPONSE_FORMAT,

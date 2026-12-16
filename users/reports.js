@@ -10,8 +10,18 @@ const { buildReport, scoreTraits, scoreLine } = require('../utils/report');
 const { generateReportPdf } = require('../utils/reportPdf');
 const { sendMailLogged } = require('../utils/mailer');
 const { reportEmail } = require('../utils/emailTemplates');
+const { createUserRateLimiter, getRateLimitConfig } = require('../utils/userRateLimit');
 
 const router = express.Router();
+const rateLimitConfig = getRateLimitConfig();
+const attemptsReadLimiter = createUserRateLimiter({
+  prefix: 'user:rl:attempts:read',
+  ...rateLimitConfig.attemptsRead,
+});
+const reportEmailLimiter = createUserRateLimiter({
+  prefix: 'user:rl:attempts:email',
+  ...rateLimitConfig.reportEmail,
+});
 const APP_BASE_URL = () => (process.env.APP_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
 
 function currentUser(req) {
@@ -96,7 +106,7 @@ function listScore(result) {
   return Math.round(traits.reduce((sum, item) => sum + item.score, 0));
 }
 
-router.get('/', async (req, res) => {
+router.get('/', attemptsReadLimiter, async (req, res) => {
   try {
     const user = currentUser(req);
     const sessionId = user.sub || user.id;
@@ -168,7 +178,7 @@ async function buildOwnedReport(req, attemptId) {
   });
 }
 
-router.get('/:attemptId', async (req, res) => {
+router.get('/:attemptId', attemptsReadLimiter, async (req, res) => {
   try {
     const report = await buildOwnedReport(req, req.params.attemptId);
     if (!report) return res.status(404).json({ Status: false, Msg: 'Report not found' });
@@ -179,7 +189,7 @@ router.get('/:attemptId', async (req, res) => {
   }
 });
 
-router.get('/:attemptId/pdf', async (req, res) => {
+router.get('/:attemptId/pdf', attemptsReadLimiter, async (req, res) => {
   try {
     const report = await buildOwnedReport(req, req.params.attemptId);
     if (!report) return res.status(404).json({ Status: false, Msg: 'Report not found' });
@@ -197,7 +207,7 @@ router.get('/:attemptId/pdf', async (req, res) => {
   }
 });
 
-router.post('/:attemptId/email', async (req, res) => {
+router.post('/:attemptId/email', reportEmailLimiter, async (req, res) => {
   try {
     const report = await buildOwnedReport(req, req.params.attemptId);
     if (!report || !report.user.email) {
