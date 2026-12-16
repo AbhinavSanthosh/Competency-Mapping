@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+npm-debug.log*
+.env
+.env.*
+!.env.example
+logs
+data
+coverage
+*.tsbuildinfo
+.DS_Store

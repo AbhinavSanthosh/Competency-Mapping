@@ -1,0 +1,35 @@
+name: Sync frontend → main
+
+on:
+  # Legacy sync is manual-only; production deploys run on Coolify.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge frontend into main
+        run: |
+          echo "🔁 Syncing frontend → main"
+
+          git fetch origin main frontend
+          git checkout main || git checkout -b main origin/main
+          git merge --no-edit origin/frontend || echo "⚠️ Merge conflicts ignored"
+          
+          git commit --allow-empty -m "🔁 Sync from frontend → main (auto-merge)"
+          git push origin main
