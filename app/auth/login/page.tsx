@@ -38,6 +38,8 @@ export default function LoginPage() {
     });
     const params = new URLSearchParams(window.location.search);
     setNext(safeNextPath(params.get('next')));
+    const emailParam = params.get('email');
+    if (emailParam) setEmail(emailParam);
     return () => {
       cancelled = true;
     };
