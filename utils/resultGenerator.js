@@ -125,6 +125,7 @@ async function generateResultFromSurvey(surveyResponse) {
       $setOnInsert: {
         surveyId,
         userId: username,
+        user_id: surveyResponse.user_id || null,
         attemptId,
         overallSummary: summary,
         traitBreakdown,

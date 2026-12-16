@@ -34,22 +34,26 @@ app.post('/', async (req, res) => {
   const t_extract = startTimer("survey_extract");
   const surveyId = req.body.surveyId;
   const ans = req.body.ans;
-  const username = req.headers['x-username'];
+  // Ownership always comes from the authenticated session, never from a client header.
+  const sessionUser = req.user || {};
+  const username = sessionUser.username || sessionUser.email;
+  const userId = sessionUser.sub || sessionUser.id || null;
   t_extract();
 
-  console.log('📩 Incoming response:', { surveyId, ans, username });
+  console.log('📥 Incoming response:', { surveyId, ans, username });
 
-  // 1️⃣ Validate header
+  // 1️⃣ Validate session
   const t_header = startTimer("survey_validate_header");
   if (!username || typeof username !== 'string' || username.trim().length === 0) {
     t_header();
     t_total();
-    return res.status(400).json({
+    return res.status(401).json({
       Status: false,
       Error: true,
-      Msg: 'Missing or invalid x-username header (expected userId)'
+      Msg: 'Unauthorized'
     });
   }
+
   t_header();
 
   // 2️⃣ Validate body
@@ -75,6 +79,7 @@ app.post('/', async (req, res) => {
     const t_prepare = startTimer("survey_prepare_doc");
     const newResponse = new SurveyResponse({
       username,               // userId / studentId
+      user_id: userId,
       surveyId: surveyId,     // testId
       answers: ans,
       scores: {},             // optional scoring

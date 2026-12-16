@@ -1,39 +1,43 @@
 // declarations
 const express = require('express');
 const app = express.Router();
-const jwt = require('jsonwebtoken');
+const cookieParser = require('cookie-parser');
 
-// 🔥 Prometheus Function Timer
+app.use(cookieParser());
+
+// 🕒 Prometheus Function Timer
 const startTimer = require('../utils/timer');
 
-// 🔥 Redis Cache
+// 🧠 Redis Cache
 const cache = require('../utils/cache');
+
+const { verifySession } = require('../utils/session');
 
 
 // =====================================================
 // =============== GLOBAL MIDDLEWARE ====================
 // =====================================================
-app.use('/', (req, res, next) => {
+app.use('/', async (req, res, next) => {
     const t_total = startTimer("users_root_middleware_total");
 
     const t_log = startTimer("users_root_middleware_log");
     // console.log(req.headers);
     t_log();
 
-    // AUTH BLOCK (commented)
-    
     const t_auth = startTimer("users_root_middleware_auth");
-    const auth = req.headers.authorization || "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
-
-    if (!token) {
-        t_auth();
-        t_total();
-        return res.status(401).json({ Status: false, Msg: "Unauthorized" });
-    }
 
     try {
-        req.user = jwt.verify(token, process.env.JWT_SECRET);
+        // Validates the token signature AND that the session was not revoked
+        // (tokenVersion check) against the database.
+        const session = await verifySession(req);
+        if (!session) {
+            t_auth();
+            t_total();
+            return res.status(401).json({ Status: false, Msg: "Unauthorized" });
+        }
+
+        req.user = session.payload;
+        req.userDoc = session.user;
         t_auth();
         t_total();
         return next();
@@ -42,11 +46,8 @@ app.use('/', (req, res, next) => {
         t_total();
         return res.status(401).json({ Status: false, Msg: "Invalid token" });
     }
-    
-
-    t_total();
-    next();
 });
+
 
 
 // =====================================================
@@ -67,6 +68,10 @@ t_result_load();
 const t_fetch_tests_load = startTimer("users_root_mount_fetchTests");
 app.use('/fetch-tests', require('./fetch-test')); 
 t_fetch_tests_load();
+
+const t_attempts_load = startTimer("users_root_mount_attempts");
+app.use('/attempts', require('./reports'));
+t_attempts_load();
 
 
 // exporting the module

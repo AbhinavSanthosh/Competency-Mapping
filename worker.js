@@ -9,10 +9,12 @@ const { startTestIndexWatcher, buildSingleTestIndex } = require("./watchers/Inde
 // BullMQ queues
 const resultQueue = require("./queues/resultQueue");
 const indexQueue = require("./queues/indexQueue");
+const emailQueue = require("./queues/emailQueue");
 
 // Models / Utils
 const SurveyResponse = require("./models/suvey-response");
 const { generateResultFromSurvey } = require("./utils/resultGenerator");
+const { sendReportEmailForAttempt } = require("./utils/reportMailer");
 
 // BullMQ Worker
 const { Worker } = require("bullmq");
@@ -36,7 +38,7 @@ console.log("🔗 Redis connected for workers:", {
 // ===================================================
 // 🟩 RESULT WORKER — consumes resultQueue jobs only
 // ===================================================
-new Worker(
+const resultWorker = new Worker(
   "resultQueue",
   async (job) => {
     const attemptId = job.data.attemptId;
@@ -50,9 +52,54 @@ new Worker(
 
     await generateResultFromSurvey(doc);
     console.log(`✅ Result generated for: ${attemptId}`);
+
+    try {
+      await emailQueue.add(
+        "reportEmail",
+        { attemptId: String(attemptId) },
+        {
+          attempts: 3,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: 100,
+          removeOnFail: 200,
+        }
+      );
+    } catch (err) {
+      console.error("❌ Could not queue report email:", err.message);
+    }
   },
   { connection: redisConnection }
 );
+
+resultWorker.on("failed", (job, err) => {
+  console.error(`Result job failed (${job && job.data && job.data.attemptId}):`, err && err.stack ? err.stack : err);
+});
+
+
+// ===================================================
+// 📧 EMAIL WORKER — consumes emailQueue jobs
+// ===================================================
+const emailWorker = new Worker(
+  "emailQueue",
+  async (job) => {
+    const attemptId = job.data.attemptId;
+    console.log(`📧 Processing report email: ${attemptId}`);
+
+    const outcome = await sendReportEmailForAttempt(attemptId);
+    if (!outcome.ok) {
+      if (outcome.status === 'failed') {
+        // Transient delivery failure: throw so BullMQ retries with backoff.
+        throw new Error(`Report email delivery failed for ${attemptId}`);
+      }
+      console.log(`⚠️ Report email not sent (${outcome.reason || outcome.status || "unknown"}): ${attemptId}`);
+    }
+  },
+  { connection: redisConnection }
+);
+
+emailWorker.on("failed", (job, err) => {
+  console.error(`Email job failed (${job && job.data && job.data.attemptId}):`, err && err.stack ? err.stack : err);
+});
 
 
 // ===================================================

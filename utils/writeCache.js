@@ -16,7 +16,7 @@ async function writeCache(key, ttlSeconds, value) {
     const t_write = startTimer("cache_write");
 
     if (ttlSeconds > 0) {
-      await redisClient.setEx(key, ttlSeconds, compressed);
+      await redisClient.setex(key, ttlSeconds, compressed);
     } else {
       await redisClient.set(key, compressed);
     }

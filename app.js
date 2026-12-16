@@ -65,6 +65,12 @@ try {
 
 // -------------------- ENV --------------------
 dotenv.config({ path: './.env' });
+
+// Behind a reverse proxy / Vercel rewrite, req.ip must come from X-Forwarded-For
+// or every user shares the proxy's IP for rate limiting.
+// Set TRUST_PROXY_HOPS=0 when the app is directly exposed.
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
+
 const allowedOrigins = [
   process.env.FRONTEND_ORIGIN, // https://competency-mapping.vercel.app
   "http://localhost:3000",
@@ -84,7 +90,7 @@ app.use(function (req, res, next) {
     res.header("Access-Control-Allow-Credentials", "true");
     res.header(
         "Access-Control-Allow-Headers",
-        "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-username, x-email, x-token"
+        "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-username, x-email, x-token, x-csrf-token"
     );
     res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
 
@@ -99,6 +105,7 @@ app.use(bodyParser.json());
 
 
 // -------------------- ROUTES --------------------
+app.use("/auth", require('./auth/accounts'));
 app.use("/auth", require('./auth/login'));
 app.use("/auth/sign-up", require('./auth/registeration'));
 
