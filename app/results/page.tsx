@@ -1,193 +1,243 @@
 'use client';
 
-import { MainLayout } from "@/components/layout/main-layout";
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Download, FileText, Loader2, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 
-// FRONTEND imports
-import OceanTestResult from "@/components/result-models/OceanTest-Result";
-import RiasecResult from "@/components/result-models/riasec-result";
-import {
-  ResultHeader,
-  ResultOverallScore,
-  ResultRadarChart,
-  ResultSection,
-  ResultSummary,
-  ResultTraitCards
-} from "@/components/result-template";
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { BRAND, INK, MUTED } from '@/lib/config';
+import { MainLayout } from '@/components/layout/main-layout';
+import { apiGet, clearSession, getMe } from '@/lib/auth/client';
 
-// Shared imports
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-
-// YOUR HEAD LOGIC
-import { apiClient, getUser } from "@/lib/auth/apiClient";
-
-interface Trait {
-  trait: string;
-  description: string;
-  _id: string;
-  score: number;
-}
-
-interface FullResult {
-  name: string;
-  level: string;
-  surveyId: string;
+interface Attempt {
   attemptId: string;
-  overallSummary: string;
-  traitBreakdown: Trait[];
+  surveyId: string;
+  name: string;
+  level: string | null;
   dateAttempted: string;
-  TestStatus: string;
+  score: number;
+  summary: string;
 }
 
-interface ApiResponse {
-  Status: boolean;
-  Error: boolean;
-  Msg: string;
-  Result: FullResult;
-}
-
-export default function ResultsPage() {
-  const params = useSearchParams();
-  const attemptId = params.get("id");
-
-  const [result, setResult] = useState<FullResult | null>(null);
+export default function MyResultsPage() {
+  const router = useRouter();
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Fetch result
-  useEffect(() => {
-    if (!attemptId) {
-      setError("No attempt ID provided");
-      setLoading(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const me = await getMe();
+    if (!me) {
+      clearSession();
+      router.replace('/auth/login?next=/results');
       return;
     }
 
-    const fetchResults = async () => {
-      try {
-        const user = getUser();
-
-        setLoading(true);
-
-        // MERGED: use your authenticated apiClient + user.username
-        const response = await apiClient(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/users/result/${user?.username}/${attemptId}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-
-        if (!response.ok) throw new Error(`Server error: ${response.status}`);
-
-        const data: ApiResponse = await response.json();
-
-        if (data.Status && !data.Error) setResult(data.Result);
-        else throw new Error(data.Msg || "Invalid server response");
-
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to fetch results");
-      } finally {
-        setLoading(false);
+    try {
+      const { res, data } = await apiGet<{ Data: Attempt[] }>('/api/users/attempts');
+      if (res.status === 401) {
+        clearSession();
+        router.replace('/auth/login?next=/results');
+        return;
       }
-    };
+      if (!res.ok) {
+        throw new Error((data as any)?.Msg || 'Could not load your results');
+      }
+      setAttempts(data.Data || []);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not load your results');
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
 
-    fetchResults();
-  }, [attemptId]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  // Loading UI
-  if (loading) {
-    return (
-      <MainLayout>
-        <div className="min-h-screen flex justify-center items-center">
-          <p className="text-[#032B61] animate-pulse text-xl">Loading your results...</p>
-        </div>
-      </MainLayout>
-    );
-  }
+  const downloadPdf = async (attempt: Attempt) => {
+    setBusy(`pdf-${attempt.attemptId}`);
+    try {
+      const res = await fetch(`/backend/api/users/attempts/${attempt.attemptId}/pdf`, {
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Could not download the report');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${attempt.name.replace(/\s+/g, '-').toLowerCase()}-report.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not download the report');
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  // Error UI
-  if (error || !result) {
-    return (
-      <MainLayout>
-        <div className="min-h-screen flex justify-center items-center">
-          <Card className="p-6 max-w-md text-center border-red-200">
-            <AlertCircle className="h-10 w-10 text-red-500 mx-auto mb-2" />
-            <p className="text-red-600 font-medium mb-2">Failed to load results</p>
-            <p className="text-gray-600">{error}</p>
-            <Button className="mt-4" onClick={() => window.location.reload()}>
-              Retry
-            </Button>
-          </Card>
-        </div>
-      </MainLayout>
-    );
-  }
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-  // Chart Data
-  const chartData = result.traitBreakdown.map(t => {
-    const score = parseInt(t.description.match(/\d+/)?.[0] || "0");
-    return { category: t.trait, value: score, fullMark: 100 };
-  });
+  const best = attempts.reduce((max, item) => Math.max(max, item.score), 0);
+  const latest = attempts[0];
 
-  const overallScore = Math.round(
-    chartData.reduce((sum, item) => sum + item.value, 0) / chartData.length
-  );
-
-  // SPECIAL TEMPLATES
-  if (result.surveyId === "E9B927B") {
-    return (
-      <MainLayout>
-        <OceanTestResult result={result} />
-      </MainLayout>
-    );
-  }
-
-  if (result.surveyId === "2CF5A30") {
-    return (
-      <MainLayout>
-        <RiasecResult result={result} />
-      </MainLayout>
-    );
-  }
-
-  // DEFAULT TEMPLATE
   return (
     <MainLayout>
-      <div className="space-y-8">
-
-        <ResultHeader
-          name={result.name}
-          date={result.dateAttempted}
-          onDownload={() => console.log("Download PDF")}
-        />
-
-        <ResultOverallScore
-          score={overallScore}
-          level={result.level}
-          traitCount={result.traitBreakdown.length}
-        />
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <ResultSection>
-            <ResultRadarChart data={chartData} maxValue={0} />
-          </ResultSection>
-
-          <ResultSection>
-            <ResultTraitCards traits={result.traitBreakdown} />
-          </ResultSection>
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold" style={{ color: INK }}>My Results</h1>
+            <p className="mt-1 text-sm" style={{ color: MUTED }}>
+              Every assessment you have completed, in one place.
+            </p>
+          </div>
+          <Button asChild className="w-fit text-white" style={{ backgroundColor: BRAND }}>
+            <Link href="/psychology-tests">
+              <Plus className="mr-2 h-4 w-4" />
+              Take a test
+            </Link>
+          </Button>
         </div>
 
-        <ResultSection>
-          <ResultSummary
-            summary={result.overallSummary}
-            status={result.TestStatus}
-            surveyId={result.surveyId}
-          />
-        </ResultSection>
+        <div className="mb-8 grid gap-4 sm:grid-cols-3">
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-5">
+              <p className="text-sm" style={{ color: MUTED }}>Tests taken</p>
+              <p className="mt-1 text-3xl font-semibold" style={{ color: INK }}>
+                {loading ? '—' : attempts.length}
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-5">
+              <p className="text-sm" style={{ color: MUTED }}>Best score</p>
+              <p className="mt-1 text-3xl font-semibold" style={{ color: INK }}>
+                {loading ? '—' : attempts.length ? best : '—'}
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-5">
+              <p className="text-sm" style={{ color: MUTED }}>Latest score</p>
+              <p className="mt-1 text-3xl font-semibold" style={{ color: INK }}>
+                {loading ? '—' : latest ? latest.score : '—'}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
 
+        {loading ? (
+          <div className="space-y-3">
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-16 w-full rounded-lg" />
+            ))}
+          </div>
+        ) : attempts.length === 0 ? (
+          <Card className="border-0 shadow-sm">
+            <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: `${BRAND}14` }}>
+                <FileText className="h-7 w-7" style={{ color: BRAND }} />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold" style={{ color: INK }}>No results yet</h2>
+                <p className="text-sm" style={{ color: MUTED }}>
+                  Finish your first assessment and it will appear here.
+                </p>
+              </div>
+              <Button asChild className="mt-2 text-white" style={{ backgroundColor: BRAND }}>
+                <Link href="/psychology-tests">Start a test</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <div className="hidden overflow-hidden rounded-lg border bg-white md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b bg-muted/60 text-xs uppercase tracking-wide" style={{ color: MUTED }}>
+                  <tr>
+                    <th className="px-5 py-3 font-medium">Test</th>
+                    <th className="px-5 py-3 font-medium">Date</th>
+                    <th className="px-5 py-3 font-medium">Score</th>
+                    <th className="px-5 py-3 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attempts.map((attempt) => (
+                    <tr key={attempt.attemptId} className="border-b last:border-0">
+                      <td className="px-5 py-4">
+                        <div className="font-medium" style={{ color: INK }}>{attempt.name}</div>
+                        {attempt.level && (
+                          <div className="text-xs" style={{ color: MUTED }}>{attempt.level}</div>
+                        )}
+                      </td>
+                      <td className="px-5 py-4" style={{ color: MUTED }}>{formatDate(attempt.dateAttempted)}</td>
+                      <td className="px-5 py-4 font-semibold" style={{ color: INK }}>{attempt.score}</td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button asChild size="sm" variant="outline">
+                            <Link href={`/results/${attempt.attemptId}`}>View</Link>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy === `pdf-${attempt.attemptId}`}
+                            onClick={() => downloadPdf(attempt)}
+                          >
+                            {busy === `pdf-${attempt.attemptId}` ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Download className="h-4 w-4" />
+                            )}
+                            <span className="sr-only">Download PDF</span>
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-3 md:hidden">
+              {attempts.map((attempt) => (
+                <Card key={attempt.attemptId} className="border-0 shadow-sm">
+                  <CardContent className="space-y-3 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="font-medium" style={{ color: INK }}>{attempt.name}</div>
+                        <div className="text-xs" style={{ color: MUTED }}>{formatDate(attempt.dateAttempted)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xl font-semibold" style={{ color: INK }}>{attempt.score}</div>
+                        <div className="text-xs" style={{ color: MUTED }}>score</div>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button asChild size="sm" className="flex-1 text-white" style={{ backgroundColor: BRAND }}>
+                        <Link href={`/results/${attempt.attemptId}`}>View report</Link>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy === `pdf-${attempt.attemptId}`}
+                        onClick={() => downloadPdf(attempt)}
+                      >
+                        <Download className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </MainLayout>
   );

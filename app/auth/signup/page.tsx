@@ -1,236 +1,265 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { BRAND, INK, MUTED } from '@/lib/config';
+import { getMe, postJson, saveSession } from '@/lib/auth/client';
+
+type Form = {
+  fullName: string;
+  email: string;
+  phone: string;
+  className: string;
+  consent: boolean;
+};
+
+const emptyForm: Form = {
+  fullName: '',
+  email: '',
+  phone: '',
+  className: '',
+  consent: false,
+};
+
+function validateField(field: keyof Form, form: Form): string {
+  switch (field) {
+    case 'fullName':
+      return form.fullName.trim().length >= 2 ? '' : 'Enter your full name';
+    case 'email':
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ? '' : 'Enter a valid email address';
+    case 'phone':
+      return /^[6-9]\d{9}$/.test(form.phone.trim()) ? '' : 'Enter a valid 10-digit mobile number';
+    case 'className':
+      return form.className.trim().length >= 2 ? '' : 'Enter your class or course';
+    case 'consent':
+      return form.consent ? '' : 'Please accept to continue';
+    default:
+      return '';
+  }
+}
 
 export default function SignupPage() {
   const router = useRouter();
+  const [form, setForm] = useState<Form>(emptyForm);
+  const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
+  const [touched, setTouched] = useState<Partial<Record<keyof Form, boolean>>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
-    username: "",
-    name: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-    class: "",
-    section: "",
-    rollNo: "",
-    dob: ""
-  });
-
-const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-
-  if (formData.password !== formData.confirmPassword) {
-    alert("Passwords do not match");
-    return;
-  }
-
-  try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/sign-up`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: formData.username,
-        name: formData.name,
-        email: formData.email,
-        password: formData.password,
-        class: formData.class,
-        section: formData.section,
-        rollNo: formData.rollNo,
-        dob: formData.dob
-      })
+  useEffect(() => {
+    let cancelled = false;
+    getMe().then((me) => {
+      if (!cancelled && me) router.replace('/dashboard');
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
-    const data = await res.json();
+  const setField = <K extends keyof Form>(key: K, value: Form[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (touched[key]) {
+      setErrors((prev) => ({ ...prev, [key]: validateField(key, { ...form, [key]: value }) }));
+    }
+  };
 
-    if (!res.ok) {
-      // Username already exists → show suggestions
-      if (data.Suggestions) {
-        alert(`Username already exists. Try: ${data.Suggestions.join(", ")}`);
-        return;
-      }
+  const blur = (key: keyof Form) => {
+    setTouched((prev) => ({ ...prev, [key]: true }));
+    setErrors((prev) => ({ ...prev, [key]: validateField(key, form) }));
+  };
 
-      alert(data.Msg || "Something went wrong");
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setNotice(null);
+
+    const nextErrors = (Object.keys(form) as (keyof Form)[]).reduce((acc, key) => {
+      const message = validateField(key, form);
+      if (message) acc[key] = message;
+      return acc;
+    }, {} as Partial<Record<keyof Form, string>>);
+
+    setErrors(nextErrors);
+    setTouched({ fullName: true, email: true, phone: true, className: true, consent: true });
+
+    if (Object.keys(nextErrors).length) {
+      toast.error('Please fix the highlighted fields');
       return;
     }
 
-    alert("Account created successfully!");
-    router.push("/auth/login");
+    setSubmitting(true);
+    try {
+      const { res, data } = await postJson<any>('/auth/signup', {
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        phone: `+91${form.phone.trim()}`,
+        className: form.className,
+        consent: form.consent,
+      });
 
-  } catch (error) {
-    console.error(error);
-    alert("Unable to connect to server. Please try again.");
-  }
-};
+      if (!res.ok) {
+        toast.error(data?.Msg || 'Could not create your account. Please try again.');
+        return;
+      }
 
+      // New accounts get an httpOnly session cookie; existing accounts just
+      // receive a login link. Both responses look identical to JavaScript.
+      const me = await getMe();
+      if (me) {
+        saveSession(me);
+        toast.success('You are in. Starting your test...');
+        router.replace('/psychology-tests');
+        return;
+      }
+
+      setNotice(data?.Msg || 'Check your email for the next step.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Network error. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#F2E5D8] to-white flex items-center justify-center p-4">
-      <Card className="w-full max-w-md shadow-xl border-0">
-        
-        <CardHeader className="text-center">
-          <div className="flex justify-center mb-4">
-            <img
-              src="/CAPS_logo.png"
-              alt="CAPS LOGO"
-              className="w-60 h-18 object-cover rounded-3xl"
-            />
-          </div>
+    <div className="flex min-h-screen items-start justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-10 lg:items-center">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex justify-center">
+          <img src="/CAPS_logo.png" alt="CAPS" className="h-20 w-60 rounded-3xl object-contain" />
+        </div>
 
-          <CardTitle className="text-2xl font-bold text-[#032B61]">Create Your Account</CardTitle>
-          <CardDescription className="text-[#6B86B4]">
-            Join Compitency Mapping to start your learning journey
-          </CardDescription>
-        </CardHeader>
+        <Card className="border-0 shadow-xl">
+          <CardContent className="p-8">
+            <div className="mb-6 space-y-2">
+                <h2 className="text-2xl font-semibold" style={{ color: INK }}>Create your account</h2>
+                <p className="text-sm" style={{ color: MUTED }}>
+                  It takes less than a minute. Your test starts right after.
+                </p>
+              </div>
 
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+              {notice && (
+                <Alert className="mb-5 border-emerald-200 bg-emerald-50 text-emerald-800">
+                  <AlertDescription>{notice}</AlertDescription>
+                </Alert>
+              )}
 
-            {/* USERNAME */}
-            <div className="space-y-2">
-              <Label htmlFor="username" className="text-[#032B61]">Username</Label>
-              <Input
-                id="username"
-                value={formData.username}
-                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="john123"
-                required
-              />
-            </div>
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fullName">Full name</Label>
+                  <Input
+                    id="fullName"
+                    autoComplete="name"
+                    placeholder="e.g. Ananya Sharma"
+                    value={form.fullName}
+                    onChange={(e) => setField('fullName', e.target.value)}
+                    onBlur={() => blur('fullName')}
+                    aria-invalid={Boolean(errors.fullName)}
+                    className={errors.fullName ? 'border-red-400 focus-visible:ring-red-300' : ''}
+                  />
+                  {errors.fullName && <p className="text-xs text-red-500">{errors.fullName}</p>}
+                </div>
 
-            {/* FULL NAME */}
-            <div className="space-y-2">
-              <Label htmlFor="name" className="text-[#032B61]">Full Name</Label>
-              <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="John Doe"
-                required
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@school.com"
+                    value={form.email}
+                    onChange={(e) => setField('email', e.target.value)}
+                    onBlur={() => blur('email')}
+                    aria-invalid={Boolean(errors.email)}
+                    className={errors.email ? 'border-red-400 focus-visible:ring-red-300' : ''}
+                  />
+                  {errors.email && <p className="text-xs text-red-500">{errors.email}</p>}
+                </div>
 
-            {/* EMAIL */}
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-[#032B61]">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="john@example.com"
-                required
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone">Mobile number</Label>
+                  <div className="flex">
+                    <span className="inline-flex items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm" style={{ color: MUTED }}>
+                      +91
+                    </span>
+                    <Input
+                      id="phone"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      placeholder="9876543210"
+                      maxLength={10}
+                      value={form.phone}
+                      onChange={(e) => setField('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      onBlur={() => blur('phone')}
+                      aria-invalid={Boolean(errors.phone)}
+                      className={`rounded-l-none ${errors.phone ? 'border-red-400 focus-visible:ring-red-300' : ''}`}
+                    />
+                  </div>
+                  {errors.phone && <p className="text-xs text-red-500">{errors.phone}</p>}
+                </div>
 
-            {/* CLASS */}
-            <div className="space-y-2">
-              <Label htmlFor="class" className="text-[#032B61]">Class</Label>
-              <Input
-                id="class"
-                value={formData.class}
-                onChange={(e) => setFormData({ ...formData, class: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="6"
-                required
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="className">Class / course</Label>
+                  <Input
+                    id="className"
+                    placeholder="e.g. B.Tech CSE, 3rd year"
+                    maxLength={60}
+                    value={form.className}
+                    onChange={(e) => setField('className', e.target.value)}
+                    onBlur={() => blur('className')}
+                    aria-invalid={Boolean(errors.className)}
+                    className={errors.className ? 'border-red-400 focus-visible:ring-red-300' : ''}
+                  />
+                  {errors.className && <p className="text-xs text-red-500">{errors.className}</p>}
+                </div>
 
-            {/* SECTION */}
-            <div className="space-y-2">
-              <Label htmlFor="section" className="text-[#032B61]">Section</Label>
-              <Input
-                id="section"
-                value={formData.section}
-                onChange={(e) => setFormData({ ...formData, section: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="A"
-                required
-              />
-            </div>
+                <label className="flex items-start gap-3 pt-1 text-sm" style={{ color: MUTED }}>
+                  <input
+                    type="checkbox"
+                    checked={form.consent}
+                    onChange={(e) => setField('consent', e.target.checked)}
+                    onBlur={() => blur('consent')}
+                    className="mt-0.5 h-4 w-4 rounded border-input accent-[#2E58A6]"
+                  />
+                  <span>
+                    I agree to be contacted about my results and understand this assessment is for
+                    guidance, not a diagnosis.
+                  </span>
+                </label>
+                {errors.consent && <p className="-mt-2 text-xs text-red-500">{errors.consent}</p>}
 
-            {/* ROLL NO */}
-            <div className="space-y-2">
-              <Label htmlFor="rollNo" className="text-[#032B61]">Roll No</Label>
-              <Input
-                id="rollNo"
-                value={formData.rollNo}
-                onChange={(e) => setFormData({ ...formData, rollNo: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="12"
-                required
-              />
-            </div>
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="h-11 w-full text-white hover:opacity-90"
+                  style={{ backgroundColor: BRAND }}
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Creating account...
+                    </>
+                  ) : (
+                    'Start Test'
+                  )}
+                </Button>
+              </form>
 
-            {/* DATE OF BIRTH */}
-            <div className="space-y-2">
-              <Label htmlFor="dob" className="text-[#032B61]">Date of Birth</Label>
-              <Input
-                id="dob"
-                type="date"
-                value={formData.dob}
-                onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                required
-              />
-            </div>
-
-            {/* PASSWORD */}
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-[#032B61]">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            {/* CONFIRM PASSWORD */}
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword" className="text-[#032B61]">Confirm Password</Label>
-              <Input
-                id="confirmPassword"
-                type="password"
-                value={formData.confirmPassword}
-                onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                className="border-[#6B86B4] focus:border-[#2E58A6]"
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            {/* SUBMIT BUTTON */}
-            <Button 
-              type="submit"
-              className="w-full bg-[#2E58A6] hover:bg-[#032B61] text-white"
-            >
-              Create Account
-            </Button>
-
-            {/* SIGN IN LINK */}
-            <div className="text-center text-sm text-[#6B86B4]">
-              Already have an account?{' '}
-              <Link href="/auth/login" className="text-[#2E58A6] hover:underline">
-                Sign in
-              </Link>
-            </div>
-
-          </form>
-        </CardContent>
-      </Card>
+              <p className="mt-6 text-center text-sm" style={{ color: MUTED }}>
+                Already have an account?{' '}
+                <Link href="/auth/login" className="font-medium hover:underline" style={{ color: BRAND }}>
+                  Log in
+                </Link>
+              </p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

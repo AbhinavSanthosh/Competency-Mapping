@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { logout } from '@/lib/auth/client';
 import {
   BarChart3,
   BookOpen,
@@ -27,7 +28,7 @@ const studentNavItems = [
   { name: 'My Courses', href: '/courses', icon: BookOpen },
   { name: 'Psychology Tests', href: '/psychology-tests', icon: HeartPulse  },
   { name: 'Placement Tests', href: '/placement-tests', icon: Brain },
-  { name: 'Results', href: '/result', icon: BarChart3 },
+  { name: 'Results', href: '/results', icon: BarChart3 },
   { name: 'Reports', href: '/reports', icon: FileText },
 ];
 
@@ -79,13 +80,13 @@ export function Sidebar({ userRole = 'student' }: SidebarProps) {
           variant="outline"
           size="sm"
           className="w-full justify-start gap-2 text-[#6B86B4] border-[#6B86B4] hover:bg-[#F2E5D8]"
-          onClick={() => {
-            // Handle logout
+          onClick={async () => {
+            await logout();
             window.location.href = '/auth/login';
           }}
         >
           <LogOut className="h-4 w-4" />
-          Logout
+          Log out
         </Button>
       </div>
     </div>
