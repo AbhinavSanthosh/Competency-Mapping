@@ -16,7 +16,6 @@ import {
   clearSession,
   firstName,
   getMe,
-  getToken,
   SessionUser,
 } from '@/lib/auth/client';
 
@@ -48,11 +47,6 @@ export default function RiasecPage() {
   const [resultsError, setResultsError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!getToken()) {
-      router.replace('/auth/login?next=/riasec');
-      return;
-    }
-
     try {
       const me = await getMe();
       if (!me) {

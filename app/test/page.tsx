@@ -8,7 +8,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Brain, Check, CheckCircle, GripVert
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { apiClient, getUser } from "@/lib/auth/apiClient";
+import { apiClient } from "@/lib/auth/apiClient";
 import {
   buildRiasecPreview,
   RIASEC_SURVEY_ID,
@@ -76,6 +76,27 @@ type KolbAnswer = { kind: 'kolb'; ranked: KolbRankedItem[] };
 
 type Answer = MCQAnswer | KolbAnswer;
 type AnswersState = { [questionId: string]: Answer };
+
+/** Whether a stored answer actually answers the given question. */
+function isQuestionAnswered(question: Question, answer: Answer | undefined): boolean {
+  if (!answer) return false;
+
+  if (answer.kind === 'kolb') {
+    const optionIds = (question.options as KolbOption[]).map((opt) => opt.mode ?? opt._id);
+    if (optionIds.length === 0) return answer.ranked.length > 0;
+    const rankedIds = new Set(answer.ranked.map((item) => item.optionId));
+    return (
+      answer.ranked.length === optionIds.length &&
+      optionIds.every((id) => rankedIds.has(id))
+    );
+  }
+
+  return (
+    answer.kind === 'mcq' &&
+    Number.isFinite(answer.value) &&
+    answer.value >= 0
+  );
+}
 
 /* ------------------------------------
    Helpers: normalize & migrations
@@ -782,6 +803,16 @@ export default function TestPage() {
     if (!answers || Object.keys(answers).length === 0 || submitting) {
       return;
     }
+    if (
+      !testData ||
+      testData.questions.length === 0 ||
+      !testData.questions.every((question) =>
+        isQuestionAnswered(question, answers[question.questionId])
+      )
+    ) {
+      toast.error('Please answer all questions before submitting.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
@@ -816,16 +847,11 @@ export default function TestPage() {
       }
     }
 
-    const user = getUser();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const uname = user?.username || user?.email;
-    if (uname) headers['x-username'] = String(uname);
-
     let navigated = false;
     try {
       const response = await apiClient(`${API_BASE}/users/entry`, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
@@ -928,7 +954,9 @@ export default function TestPage() {
   }
 
   const totalQuestions = testData.questions.length;
-  const answeredQuestions = Math.min(Object.keys(answers).length, totalQuestions);
+  const answeredQuestions = testData.questions.filter((q) =>
+    isQuestionAnswered(q, answers[q.questionId])
+  ).length;
   const progress = totalQuestions > 0 ? (answeredQuestions / totalQuestions) * 100 : 0;
   const progressPercent = Math.round(progress);
   const remainingMinutes = Math.max(
@@ -937,6 +965,21 @@ export default function TestPage() {
   );
   const currentQ = testData.questions[currentQuestion];
   const isKolb = testData.surveyId === '9423E14'; // your indicator
+  const currentAnswered = isQuestionAnswered(currentQ, answers[currentQ.questionId]);
+
+  const goToNextQuestion = () => {
+    if (isAdvancing || submitting) return;
+    if (!currentAnswered) {
+      toast.error('Please answer this question before moving on.');
+      return;
+    }
+    if (currentQuestion < testData.questions.length - 1) {
+      setNavDirection(1);
+      setCurrentQuestion((p) => (p as number) + 1);
+    } else {
+      setIsComplete(true);
+    }
+  };
 
   // Scrollable review checklist (replaces sending users back through the carousel)
   if (showReview) {
@@ -1001,7 +1044,7 @@ export default function TestPage() {
                 >
                   <ArrowLeft className="h-4 w-4 mr-2" /> Review Answers
                 </Button>
-                <Button onClick={handleSubmit} className="flex-1 bg-[#2E58A6] hover:bg-[#032B61] text-white" disabled={submitting || (isKolb ? false : answeredQuestions < totalQuestions)}>
+                <Button onClick={handleSubmit} className="flex-1 bg-[#2E58A6] hover:bg-[#032B61] text-white" disabled={submitting || answeredQuestions < totalQuestions}>
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Submitting...
@@ -1013,7 +1056,7 @@ export default function TestPage() {
                   )}
                 </Button>
               </div>
-              {!isKolb && answeredQuestions < totalQuestions && (
+              {answeredQuestions < totalQuestions && (
                 <p className="text-xs text-red-500 mt-2">
                   Please answer all questions before submitting
                 </p>
@@ -1056,7 +1099,7 @@ export default function TestPage() {
             </Button>
 
             <div className="flex gap-2">
-              <Button onClick={() => currentQuestion < testData.questions.length - 1 ? setCurrentQuestion((p) => (p as number) + 1) : setIsComplete(true)} className="bg-[#2E58A6] hover:bg-[#032B61] text-white">
+              <Button onClick={goToNextQuestion} disabled={!currentAnswered || isAdvancing || submitting} className="bg-[#2E58A6] hover:bg-[#032B61] text-white disabled:opacity-50">
                 {currentQuestion === testData.questions.length - 1 ? 'Finish' : 'Next'} <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             </div>
@@ -1243,7 +1286,7 @@ export default function TestPage() {
                   </Button>
 
                   <div className="flex gap-2">
-                    <Button onClick={() => currentQuestion < testData.questions.length - 1 ? setCurrentQuestion((p) => (p as number) + 1) : setIsComplete(true)} disabled={isAdvancing || submitting} className="bg-[#2E58A6] hover:bg-[#032B61] text-white">
+                    <Button onClick={goToNextQuestion} disabled={!currentAnswered || isAdvancing || submitting} className="bg-[#2E58A6] hover:bg-[#032B61] text-white disabled:opacity-50">
                       {currentQuestion === testData.questions.length - 1 ? 'Finish' : 'Next'} <ArrowRight className="h-4 w-4 ml-2" />
                     </Button>
                   </div>

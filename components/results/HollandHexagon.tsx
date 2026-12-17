@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 export interface HollandHexagonTrait {
   trait: string;
-  percent: number;
+  percent: number | null;
 }
 
 interface HollandHexagonProps {

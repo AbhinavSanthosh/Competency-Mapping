@@ -7,17 +7,16 @@ import {
   ArrowLeft,
   Download,
   Loader2,
-  Mail,
   RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { CapsIcon } from '@/components/brand/CapsBrand';
 import { HollandHexagon } from '@/components/results/HollandHexagon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { MainLayout } from '@/components/layout/main-layout';
 import { BRAND, INK, MUTED } from '@/lib/config';
-import { apiGet, clearSession, getToken, postJson } from '@/lib/auth/client';
+import { apiGet, clearSession, postJson } from '@/lib/auth/client';
 import {
   formatHollandAlignment,
   formatHollandCode,
@@ -36,7 +35,7 @@ interface Trait {
   trait: string;
   score: number;
   maxScore?: number;
-  percent: number;
+  percent: number | null;
 }
 
 interface TopTraitInsight {
@@ -81,7 +80,7 @@ interface Report {
   overallSummary: string;
   score: number;
   maxScore?: number;
-  percent: number;
+  percent: number | null;
   hollandCode?: string;
   aiStatus?: AiStatus;
   aiAnalysis?: AiAnalysis | null;
@@ -100,7 +99,7 @@ interface ReportView {
   overallSummary: string;
   score: number;
   maxScore?: number;
-  percent: number;
+  percent: number | null;
   hollandCode: string;
   aiStatus: AiStatus;
   aiAnalysis: AiAnalysis | null;
@@ -201,35 +200,42 @@ function ScoreRing({
   score,
   maxScore,
 }: {
-  percent: number;
+  percent: number | null;
   score: number;
   maxScore?: number;
 }) {
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
-  const safePercent = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
-  const offset = circumference - (safePercent / 100) * circumference;
+  const safePercent =
+    percent === null
+      ? null
+      : Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  const offset = circumference - ((safePercent ?? 0) / 100) * circumference;
 
   return (
     <div className="relative h-36 w-36 shrink-0">
       <svg className="h-36 w-36 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
         <circle cx="60" cy="60" r={radius} fill="none" stroke="#E2E8F0" strokeWidth="10" />
-        <circle
-          cx="60"
-          cy="60"
-          r={radius}
-          fill="none"
-          stroke={BRAND}
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-        />
+        {safePercent !== null && (
+          <circle
+            cx="60"
+            cy="60"
+            r={radius}
+            fill="none"
+            stroke={BRAND}
+            strokeWidth="10"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+          />
+        )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl font-semibold" style={{ color: INK }}>
-          {Math.round(safePercent)}%
-        </span>
+        {safePercent !== null && (
+          <span className="text-3xl font-semibold" style={{ color: INK }}>
+            {Math.round(safePercent)}%
+          </span>
+        )}
         <span className="text-xs" style={{ color: MUTED }}>
           {maxScore ? `score ${score}/${maxScore}` : `score ${score}`}
         </span>
@@ -248,10 +254,16 @@ function TraitScoreBars({
   return (
     <div className="space-y-5">
       {traits.map((trait, index) => {
-        const percent = Math.max(0, Math.min(100, Number(trait.percent) || 0));
+        const percent =
+          trait.percent === null || !Number.isFinite(Number(trait.percent))
+            ? null
+            : Math.max(0, Math.min(100, Number(trait.percent)));
         const isTop = isRiasec && index < 3;
         const showRawScore =
-          isRiasec && typeof trait.maxScore === 'number' && trait.maxScore > 0;
+          percent !== null &&
+          isRiasec &&
+          typeof trait.maxScore === 'number' &&
+          trait.maxScore > 0;
         return (
           <div key={trait.trait} className="space-y-2">
             <div className="flex items-center justify-between gap-3 text-sm">
@@ -279,23 +291,33 @@ function TraitScoreBars({
                     {Math.round(Number(trait.score) || 0)}/{Math.round(Number(trait.maxScore) || 0)}
                   </span>
                 )}
-                <span
-                  className="w-10 text-right text-sm font-bold tabular-nums"
-                  style={{ color: INK }}
-                >
-                  {Math.round(percent)}%
-                </span>
+                {percent !== null ? (
+                  <span
+                    className="w-10 text-right text-sm font-bold tabular-nums"
+                    style={{ color: INK }}
+                  >
+                    {Math.round(percent)}%
+                  </span>
+                ) : (
+                  <span className="text-xs tabular-nums" style={{ color: INK }}>
+                    {typeof trait.maxScore === 'number' && trait.maxScore > 0
+                      ? `score ${trait.score}/${trait.maxScore}`
+                      : `score ${trait.score}`}
+                  </span>
+                )}
               </div>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full transition-[width] duration-700 ease-out"
-                style={{
-                  width: `${percent}%`,
-                  background: 'linear-gradient(90deg, #032B61 0%, #2E58A6 100%)',
-                }}
-              />
-            </div>
+            {percent !== null && (
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full transition-[width] duration-700 ease-out"
+                  style={{
+                    width: `${percent}%`,
+                    background: 'linear-gradient(90deg, #032B61 0%, #2E58A6 100%)',
+                  }}
+                />
+              </div>
+            )}
           </div>
         );
       })}
@@ -370,11 +392,6 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
   }, [attemptId]);
 
   const loadReport = useCallback(async () => {
-    if (!getToken()) {
-      router.replace(`/auth/login?next=/results/${attemptId}`);
-      return;
-    }
-
     const sequence = requestSeq.current + 1;
     requestSeq.current = sequence;
     setLoading(true);
@@ -473,9 +490,7 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
     if (!report) return;
     setBusy('pdf');
     try {
-      const token = getToken();
       const res = await fetch(`/backend/api/users/attempts/${report.attemptId}/pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
       if (!res.ok) throw new Error('Could not download the report');
@@ -490,20 +505,6 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
       URL.revokeObjectURL(url);
     } catch (err: any) {
       toast.error(err?.message || 'Could not download the report');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const emailReport = async () => {
-    if (!report) return;
-    setBusy('mail');
-    try {
-      const { res, data } = await postJson<any>(`/api/users/attempts/${report.attemptId}/email`, {});
-      if (!res.ok) throw new Error(data?.Msg || 'Could not send the email');
-      toast.success(data?.Msg || 'Report sent to your email');
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not send the email');
     } finally {
       setBusy(null);
     }
@@ -550,25 +551,16 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
   const aiCompleted = view?.aiStatus === 'completed' && Boolean(view?.aiAnalysis);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
-          <Link href="/riasec" className="flex items-center gap-2">
-            <CapsIcon className="h-8 w-8" priority />
-            <span className="font-semibold" style={{ color: INK }}>
-              CAPS
-            </span>
-          </Link>
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/results">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              My Results
-            </Link>
-          </Button>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-5 py-8 sm:py-10">
+    <MainLayout>
+      <div className="space-y-6">
+        <Link
+          href="/results"
+          className="inline-flex w-fit items-center text-sm font-medium hover:underline"
+          style={{ color: BRAND }}
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          My Results
+        </Link>
         {!view ? (
           loading ? (
             <div
@@ -648,20 +640,6 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  disabled={!report || busy === 'mail'}
-                  title={!report ? 'Available as soon as your report syncs' : undefined}
-                  onClick={emailReport}
-                  className="border-slate-200"
-                >
-                  {busy === 'mail' ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <Mail className="mr-2 h-4 w-4" />
-                  )}
-                  Email report
-                </Button>
                 <Button
                   className="text-white"
                   disabled={!report || busy === 'pdf'}
@@ -1092,7 +1070,7 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
             </p>
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </MainLayout>
   );
 }

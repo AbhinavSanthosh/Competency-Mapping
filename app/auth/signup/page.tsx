@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { BRAND, INK, MUTED } from '@/lib/config';
-import { getToken, postJson, saveSession } from '@/lib/auth/client';
+import { getMe, postJson, saveSession } from '@/lib/auth/client';
 
 type Form = {
   fullName: string;
@@ -59,12 +59,19 @@ export default function SignupPage() {
   const [next, setNext] = useState('/riasec');
 
   useEffect(() => {
-    if (getToken()) {
-      router.replace('/riasec');
-      return;
-    }
+    let cancelled = false;
     const target = new URLSearchParams(window.location.search).get('next');
-    if (target && target.startsWith('/') && !target.startsWith('//')) setNext(target);
+    const safeTarget =
+      target && target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\')
+        ? target
+        : '/riasec';
+    setNext(safeTarget);
+    getMe().then((me) => {
+      if (!cancelled && me) router.replace(safeTarget);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   const setField = <K extends keyof Form>(key: K, value: Form[K]) => {
@@ -124,16 +131,17 @@ export default function SignupPage() {
         return;
       }
 
-      if (data?.Existing) {
-        setNotice(data.Msg || 'If this email is already registered, we have sent you a login link.');
+      // New accounts get an httpOnly session cookie; existing accounts just
+      // receive a login link. Both responses look identical to JavaScript.
+      const me = await getMe();
+      if (me) {
+        saveSession(me);
+        toast.success('You are in. Starting your test...');
+        router.replace(next);
         return;
       }
 
-      if (data?.Token && data?.User) {
-        saveSession(data.Token, data.User);
-        toast.success('Account ready. Welcome to CAPS');
-        router.replace(next);
-      }
+      setNotice(data?.Msg || 'Check your email for the next step.');
     } catch (err: any) {
       toast.error(err?.message || 'Network error. Please try again.');
     } finally {
