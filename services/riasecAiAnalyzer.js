@@ -1,5 +1,7 @@
 const OpenAI = require('openai');
 
+const AiUsage = require('../models/AiUsage');
+
 const PROMPT_CACHE_KEY = 'riasec-42-report-v2';
 const DEFAULT_MODEL = 'gpt-5-mini';
 const REQUEST_TIMEOUT_MS = 25000;
@@ -251,6 +253,23 @@ async function generateRiasecAiAnalysis({ attemptId = null, payload = {} } = {})
     reasoningTokens,
     durationMs,
   };
+
+  // Persist for the admin usage dashboard; never let a metrics write break
+  // the analysis flow.
+  AiUsage.create({
+    attemptId: telemetry.attemptId,
+    model: telemetry.model,
+    reasoningEffort: telemetry.reasoningEffort,
+    promptTokens: telemetry.promptTokens,
+    cachedTokens: telemetry.cachedTokens,
+    cacheHitRatePct: telemetry.cacheHitRatePct,
+    completionTokens: telemetry.completionTokens,
+    reasoningTokens: telemetry.reasoningTokens,
+    durationMs: telemetry.durationMs,
+    ok: !failure,
+    error: failure ? failure.message || String(failure) : null,
+    status: failure && failure.status ? failure.status : null,
+  }).catch(() => {});
 
   if (failure) {
     telemetry.error = failure.message || String(failure);
