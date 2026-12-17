@@ -1,3 +1,5 @@
+const { formatHollandCode, formatHollandAlignment } = require('./holland');
+
 const BRAND = '#2E58A6';
 const INK = '#111827';
 const MUTED = '#6B7280';
@@ -82,16 +84,16 @@ function reportEmail({ firstName, testName, scoreLine, link, report }) {
   const ai = report && report.aiStatus === 'completed' && report.aiAnalysis ? report.aiAnalysis : null;
   const aiHtml = ai
     ? `<div style="margin:20px 0;padding:18px;border-radius:10px;background:#F7F9FC;border:1px solid #E5E7EB;">
-<p style="margin:0 0 6px;font-size:12px;line-height:1.5;letter-spacing:0.04em;text-transform:uppercase;color:${MUTED};">AI career insight${report.hollandCode ? ` · Holland Code ${escapeHtml(report.hollandCode)}` : ''}</p>
+<p style="margin:0 0 6px;font-size:12px;line-height:1.5;letter-spacing:0.04em;text-transform:uppercase;color:${MUTED};">AI career insight${report.hollandCode ? ` · Holland Code ${escapeHtml(formatHollandCode(report.hollandCode))}` : ''}</p>
 <p style="margin:0 0 8px;font-size:18px;line-height:1.4;font-weight:700;color:${BRAND};">${escapeHtml(ai.archetypeTitle)}</p>
 <p style="margin:0 0 10px;font-size:15px;line-height:1.6;color:${INK};">${escapeHtml(ai.executiveSummary)}</p>
 ${ai.profileShapeNote ? `<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:${MUTED};">${escapeHtml(ai.profileShapeNote)}</p>` : ''}
-${(ai.careerMatches || []).slice(0, 3).map((item) => `<p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:${INK};"><strong>${escapeHtml(item.role)}</strong> · ${escapeHtml(item.industry)} (${escapeHtml(item.hollandAlignment)})<br/>${escapeHtml(item.whyItFits)}</p>`).join('')}
+${(ai.careerMatches || []).slice(0, 3).map((item) => `<p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:${INK};"><strong>${escapeHtml(item.role)}</strong> · ${escapeHtml(item.industry)} (${escapeHtml(formatHollandAlignment(item.hollandAlignment))})<br/>${escapeHtml(item.whyItFits)}</p>`).join('')}
 ${(ai.nextSteps || []).length ? `<p style="margin:12px 0 4px;font-size:13px;font-weight:700;color:${INK};">Next steps</p><ul style="margin:0 0 0 18px;padding:0;color:${MUTED};font-size:13px;line-height:1.6;">${ai.nextSteps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ul>` : ''}
 </div>`
     : '';
   const aiText = ai
-    ? `\nAI career insight (${ai.archetypeTitle}):\n${ai.executiveSummary}\n${ai.profileShapeNote ? `${ai.profileShapeNote}\n` : ''}${(ai.careerMatches || []).slice(0, 3).map((item) => `- ${item.role} (${item.industry}, ${item.hollandAlignment}): ${item.whyItFits}`).join('\n')}\n`
+    ? `\nAI career insight (${ai.archetypeTitle}):\n${ai.executiveSummary}\n${ai.profileShapeNote ? `${ai.profileShapeNote}\n` : ''}${(ai.careerMatches || []).slice(0, 3).map((item) => `- ${item.role} (${item.industry}, ${formatHollandAlignment(item.hollandAlignment)}): ${item.whyItFits}`).join('\n')}\n`
     : '';
   const heading = `<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:${INK};">Your ${escapeHtml(testName)} report</h1>`;
   const body = `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${INK};">Hi ${escapeHtml(firstName || 'there')},</p>
