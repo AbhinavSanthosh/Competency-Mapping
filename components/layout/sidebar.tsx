@@ -1,7 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -16,57 +14,22 @@ import {
   Home,
   LogOut,
   Menu,
-  Users
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-interface SidebarProps {
-  userRole?: 'student' | 'instructor' | 'admin';
-}
-
 const studentNavItems = [
   { name: 'Dashboard', href: '/dashboard', icon: Home },
   { name: 'My Courses', href: '/courses', icon: BookOpen },
-  { name: 'Psychology Tests', href: '/psychology-tests', icon: HeartPulse  },
+  { name: 'Psychology Tests', href: '/psychology-tests', icon: HeartPulse },
   { name: 'Placement Tests', href: '/placement-tests', icon: Brain },
   { name: 'Results', href: '/results', icon: BarChart3 },
   { name: 'Reports', href: '/reports', icon: FileText },
 ];
 
-const adminNavItems = [
-  { name: 'Overview', href: '/admin', icon: Home },
-  { name: 'Users', href: '/admin#users', icon: Users },
-  { name: 'Results', href: '/admin#results', icon: BarChart3 },
-  { name: 'Emails', href: '/admin#emails', icon: FileText },
-  { name: 'AI Usage', href: '/admin#ai', icon: Brain },
-];
-
-function useHash() {
-  const [hash, setHash] = useState('');
-  useEffect(() => {
-    const update = () => setHash(window.location.hash);
-    update();
-    window.addEventListener('hashchange', update);
-    return () => window.removeEventListener('hashchange', update);
-  }, []);
-  return hash;
-}
-
-export function Sidebar({ userRole = 'student' }: SidebarProps) {
+export function Sidebar() {
   const pathname = usePathname();
-  const hash = useHash();
-  const navItems = userRole === 'admin' ? adminNavItems : studentNavItems;
-  const isAdminArea = pathname === '/admin';
-
-  const isItemActive = (href: string) => {
-    const hashPart = href.includes('#') ? href.split('#')[1] : null;
-    if (isAdminArea) {
-      if (hashPart) return hash === `#${hashPart}`;
-      return !hash;
-    }
-    return pathname === href;
-  };
+  const navItems = studentNavItems;
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col">
@@ -81,7 +44,7 @@ export function Sidebar({ userRole = 'student' }: SidebarProps) {
         <nav className="grid items-start px-2 text-sm font-medium lg:px-4 mt-4">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = isItemActive(item.href);
+            const isActive = pathname === item.href;
             
             return (
               <Link
