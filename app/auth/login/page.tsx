@@ -30,7 +30,9 @@ export default function LoginPage() {
     if (getToken()) router.replace('/riasec');
     const params = new URLSearchParams(window.location.search);
     const target = params.get('next');
-    if (target && target.startsWith('/')) setNext(target);
+    if (target && target.startsWith('/') && !target.startsWith('//')) setNext(target);
+    const prefilledEmail = params.get('email');
+    if (prefilledEmail) setEmail(prefilledEmail);
   }, [router]);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
