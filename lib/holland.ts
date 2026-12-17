@@ -22,6 +22,14 @@ export function formatHollandCode(code?: string | null): string {
   return names.length ? `${letters} — ${names.join(' · ')}` : letters;
 }
 
+export function formatHollandNames(code?: string | null): string {
+  const letters = Array.from(new Set(splitHollandLetters(code)));
+  return letters
+    .map((letter) => TRAIT_NAMES[letter])
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function formatHollandAlignment(alignment?: string | null): string {
   const letters = splitHollandLetters(alignment);
   if (!letters.length) return String(alignment || '');
