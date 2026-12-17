@@ -16,9 +16,13 @@ async function processPendingSurveyResponses() {
     for (const doc of all) {
       const exists = await Result.findOne({ attemptId: doc._id });
       if (!exists) {
-        await resultQueue.add("generateResult", {
-          attemptId: doc._id.toString(),
-        });
+        await resultQueue.add(
+          "generateResult",
+          {
+            attemptId: doc._id.toString(),
+          },
+          { jobId: `generateResult:${doc._id}` }
+        );
         count++;
       }
     }
@@ -48,9 +52,13 @@ async function startSurveyResponseWatcher() {
 
     changeStream.on("change", (change) => {
       const doc = change.fullDocument;
-      resultQueue.add("generateResult", {
-        attemptId: doc._id.toString(),
-      });
+      resultQueue.add(
+        "generateResult",
+        {
+          attemptId: doc._id.toString(),
+        },
+        { jobId: `generateResult:${doc._id}` }
+      );
       console.log(`📥 New job queued: ${doc._id}`);
     });
 

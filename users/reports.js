@@ -4,9 +4,14 @@ const mongoose = require('mongoose');
 const Result = require('../models/ResultSchema');
 const SurveyResponse = require('../models/suvey-response');
 const Test = require('../models/TestsSchema');
+const Question = require('../models/questionsSchema');
 const User = require('../models/Login');
 const { generateResultFromSurvey } = require('../utils/resultGenerator');
 const { buildReport, scoreTraits, scoreLine } = require('../utils/report');
+const {
+  RIASEC_SURVEY_ID,
+  buildEndorsedStatementsByTopTrait,
+} = require('../utils/riasecProfile');
 const { generateReportPdf } = require('../utils/reportPdf');
 const { sendMailLogged } = require('../utils/mailer');
 const { reportEmail } = require('../utils/emailTemplates');
@@ -58,7 +63,9 @@ async function loadOwnedResult(req, attemptId) {
   if (!response || !surveyOwnedBy(response, user)) return null;
 
   try {
-    await generateResultFromSurvey(response);
+    // Deterministic scores are ready immediately; let RIASEC AI analysis
+    // continue in the background so this request never blocks on the LLM.
+    await generateResultFromSurvey(response, { waitForAi: false });
   } catch (err) {
     console.error('On-demand result generation failed:', err.message || err);
   }
@@ -91,7 +98,7 @@ async function ensurePendingResults(user, sessionObjectIds) {
       const response = await SurveyResponse.findById(item._id).lean();
       if (!response) continue;
       try {
-        await generateResultFromSurvey(response);
+        await generateResultFromSurvey(response, { waitForAi: false });
       } catch (err) {
         console.error('On-demand result generation failed for list:', err.message || err);
       }
@@ -170,12 +177,42 @@ async function buildOwnedReport(req, attemptId) {
       .lean(),
   ]);
 
-  return buildReport({
+  const report = buildReport({
     result,
     test,
     user: user || { name: (currentUser(req).email || '').split('@')[0] },
     attemptId: result.attemptId,
   });
+
+  // Backfill endorsed statements for legacy RIASEC results created before
+  // they were saved with the Result document.
+  if (
+    String(result.surveyId) === RIASEC_SURVEY_ID &&
+    !report.endorsedStatementsByTopTrait
+  ) {
+    try {
+      const [response, questions] = await Promise.all([
+        SurveyResponse.findById(result.attemptId).select('answers').lean(),
+        Question.find({ surveyId: result.surveyId }).select('questionId text trait').lean(),
+      ]);
+      const endorsed = buildEndorsedStatementsByTopTrait(
+        response?.answers || [],
+        questions,
+        (report.traits || []).slice(0, 3).map((trait) => trait.trait)
+      );
+      report.endorsedStatementsByTopTrait = endorsed;
+      if (result._id) {
+        Result.updateOne(
+          { _id: result._id },
+          { $set: { endorsedStatementsByTopTrait: endorsed } }
+        ).catch(() => {});
+      }
+    } catch (err) {
+      console.error('Could not derive endorsed statements:', err.message || err);
+    }
+  }
+
+  return report;
 }
 
 router.get('/:attemptId', attemptsReadLimiter, async (req, res) => {
@@ -204,6 +241,61 @@ router.get('/:attemptId/pdf', attemptsReadLimiter, async (req, res) => {
   } catch (err) {
     console.error('Report PDF error:', err.message || err);
     return res.status(500).json({ Status: false, Msg: 'Could not generate PDF' });
+  }
+});
+
+router.post('/:attemptId/retry-insights', attemptsReadLimiter, async (req, res) => {
+  try {
+    const attemptId = req.params.attemptId;
+    if (!mongoose.Types.ObjectId.isValid(attemptId)) {
+      return res.status(404).json({ Status: false, Msg: 'Report not found' });
+    }
+
+    const existing = await Result.findOne({ attemptId }).lean();
+    if (!existing || !userIdMatches(existing, currentUser(req))) {
+      return res.status(404).json({ Status: false, Msg: 'Report not found' });
+    }
+    if (String(existing.surveyId) !== RIASEC_SURVEY_ID) {
+      return res
+        .status(400)
+        .json({ Status: false, Msg: 'AI insights are not available for this assessment' });
+    }
+
+    if (existing.aiStatus === 'failed') {
+      await Result.updateOne(
+        { attemptId, aiStatus: 'failed' },
+        {
+          $set: {
+            aiStatus: 'pending',
+            aiAnalysis: null,
+            aiStartedAt: null,
+            aiCompletedAt: null,
+          },
+        }
+      );
+    }
+
+    const current = await Result.findOne({ attemptId }).lean();
+    if (current && current.aiStatus === 'pending') {
+      const response = await SurveyResponse.findById(attemptId).lean();
+      if (!response) {
+        return res.status(404).json({ Status: false, Msg: 'Report not found' });
+      }
+      // Never block the retry request on the LLM; kick it off in the
+      // background and let the results page poll as usual.
+      try {
+        await generateResultFromSurvey(response, { waitForAi: false });
+      } catch (err) {
+        console.error('Retry insights generation error:', err.message || err);
+      }
+    }
+
+    const report = await buildOwnedReport(req, attemptId);
+    if (!report) return res.status(404).json({ Status: false, Msg: 'Report not found' });
+    return res.json({ Status: true, Report: report });
+  } catch (err) {
+    console.error('Retry insights error:', err.message || err);
+    return res.status(500).json({ Status: false, Msg: 'Could not retry insights' });
   }
 });
 

@@ -202,6 +202,25 @@ async function deliver(record, message) {
 }
 
 async function sendMailLogged({ to, subject, html, text, kind, attachment, payload = {} }) {
+  // Make email delivery idempotent per `kind`: report emails are (auto)sent
+  // from the worker and can also be triggered manually, and BullMQ retries
+  // call this again after transient failures. Reuse an existing record
+  // instead of creating a duplicate.
+  const existing = await OutboundEmail.findOne({ kind }).lean();
+  if (existing) {
+    if (existing.status === 'sent') return existing;
+    const stored = existing.payload || {};
+    const message = {
+      to: existing.to,
+      subject: existing.subject,
+      html: stored.html || '',
+      text: stored.text || '',
+      attachment: deserializeAttachment(stored.attachment),
+    };
+    const record = await OutboundEmail.findById(existing._id);
+    return record ? deliver(record, message) : existing;
+  }
+
   const record = await OutboundEmail.create({
     to,
     subject,

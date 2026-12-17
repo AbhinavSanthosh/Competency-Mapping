@@ -6,8 +6,31 @@ const { generateReportPdf } = require('./reportPdf');
 const { sendMailLogged, hasSentKind } = require('./mailer');
 const { reportEmail } = require('./emailTemplates');
 
+const AI_EMAIL_WAIT_MS = Math.max(
+  0,
+  Number(process.env.REPORT_EMAIL_AI_WAIT_MS) || 35000
+);
+const AI_EMAIL_POLL_MS = 600;
+
 function appBaseUrl() {
   return (process.env.APP_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
+}
+
+// The result worker normally waits for AI before queueing the report email.
+// Keep a second guard here so a stale/retried email job never sends a report
+// without the completed AI narrative just because it raced the worker that
+// finished the analysis.
+async function waitForAiBeforeEmail(attemptId, result) {
+  if (!result || result.aiStatus !== 'pending' || AI_EMAIL_WAIT_MS <= 0) {
+    return result;
+  }
+  const deadline = Date.now() + AI_EMAIL_WAIT_MS;
+  let current = result;
+  while (current && current.aiStatus === 'pending' && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, AI_EMAIL_POLL_MS));
+    current = await Result.findOne({ attemptId }).lean();
+  }
+  return current || result;
 }
 
 async function resolveUserForResult(result) {
@@ -21,10 +44,16 @@ async function resolveUserForResult(result) {
 }
 
 async function sendReportEmailForAttempt(attemptId) {
-  const result = await Result.findOne({ attemptId }).lean();
+  let result = await Result.findOne({ attemptId }).lean();
   if (!result) return { ok: false, reason: 'no-result' };
 
   const kind = `report:${attemptId}`;
+  if (await hasSentKind(kind)) return { ok: true, skipped: true };
+
+  const readyResult = await waitForAiBeforeEmail(attemptId, result);
+  if (!readyResult) return { ok: false, reason: 'no-result' };
+  result = readyResult;
+
   if (await hasSentKind(kind)) return { ok: true, skipped: true };
 
   const [test, user] = await Promise.all([

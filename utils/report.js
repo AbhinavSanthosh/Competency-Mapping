@@ -79,6 +79,7 @@ function buildReport({ result, test, user, attemptId }) {
     hasTieAtCutoff,
     aiStatus: result.aiStatus || 'not_applicable',
     aiAnalysis: result.aiAnalysis || null,
+    endorsedStatementsByTopTrait: result.endorsedStatementsByTopTrait || null,
     traits,
     strengths,
     weaknesses,

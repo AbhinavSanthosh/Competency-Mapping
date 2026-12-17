@@ -69,7 +69,147 @@ function buildRiasecAiPayload({ ctx, filteredFinalScores, answers, questions }) 
   };
 }
 
-async function generateResultFromSurvey(surveyResponse) {
+const inFlightAiByAttempt = new Map();
+const AI_CLAIM_STALE_MS = 2 * 60 * 1000;
+const AI_WAIT_TIMEOUT_MS = 35000;
+
+async function claimAiAnalysis(attemptId) {
+  const staleBefore = new Date(Date.now() - AI_CLAIM_STALE_MS);
+  return Result.findOneAndUpdate(
+    {
+      attemptId,
+      aiStatus: 'pending',
+      $or: [
+        { aiStartedAt: null },
+        { aiStartedAt: { $exists: false } },
+        { aiStartedAt: { $lt: staleBefore } },
+      ],
+    },
+    { $set: { aiStartedAt: new Date() } },
+    { new: true }
+  )
+    .lean()
+    .catch((err) => {
+      console.error('Could not claim RIASEC AI analysis:', err.message || err);
+      return null;
+    });
+}
+
+function trackAiAnalysis(attemptId, task) {
+  const key = String(attemptId);
+  const existing = inFlightAiByAttempt.get(key);
+  if (existing) return existing;
+  const promise = Promise.resolve()
+    .then(task)
+    .finally(() => {
+      if (inFlightAiByAttempt.get(key) === promise) {
+        inFlightAiByAttempt.delete(key);
+      }
+    });
+  inFlightAiByAttempt.set(key, promise);
+  return promise;
+}
+
+async function runRiasecAiAnalysis(attemptId, payload) {
+  const key = String(attemptId);
+  return trackAiAnalysis(key, async () => {
+    try {
+      const aiAnalysis = await riasecAiAnalyzer.generateRiasecAiAnalysis({
+        attemptId: key,
+        payload,
+      });
+
+      if (aiAnalysis) {
+        await Result.updateOne(
+          { attemptId: key },
+          {
+            $set: {
+              aiStatus: 'completed',
+              aiAnalysis,
+              aiCompletedAt: new Date(),
+            },
+          }
+        );
+      } else {
+        // Only the process that owns the pending run may mark it failed; never
+        // overwrite a completed narrative written by another instance.
+        await Result.updateOne(
+          { attemptId: key, aiStatus: 'pending' },
+          {
+            $set: {
+              aiStatus: 'failed',
+              aiAnalysis: null,
+              aiCompletedAt: new Date(),
+            },
+          }
+        );
+      }
+    } catch (err) {
+      console.error('RIASEC AI analysis failed:', err.message || err);
+      try {
+        await Result.updateOne(
+          { attemptId: key, aiStatus: 'pending' },
+          {
+            $set: {
+              aiStatus: 'failed',
+              aiAnalysis: null,
+              aiCompletedAt: new Date(),
+            },
+          }
+        );
+      } catch (updateErr) {
+        console.error('Could not persist RIASEC AI failure:', updateErr.message || updateErr);
+      }
+    }
+  });
+}
+
+async function waitForRiasecAiCompletion(attemptId, timeoutMs = AI_WAIT_TIMEOUT_MS) {
+  const key = String(attemptId);
+  const inFlight = inFlightAiByAttempt.get(key);
+  if (inFlight) {
+    await inFlight.catch(() => {});
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const current = await Result.findOne({ attemptId: key }).select('aiStatus').lean();
+    if (!current || current.aiStatus !== 'pending') return;
+    if (Date.now() >= deadline) return;
+    await new Promise((resolve) => setTimeout(resolve, 750));
+  }
+}
+
+async function ensureRiasecAiAnalysis({ attemptId, payload, waitForAi }) {
+  const key = String(attemptId);
+  const inFlight = inFlightAiByAttempt.get(key);
+  if (inFlight) {
+    if (waitForAi) await inFlight.catch(() => {});
+    return;
+  }
+
+  const claimed = await claimAiAnalysis(key);
+  if (claimed) {
+    const runPromise = runRiasecAiAnalysis(key, payload);
+    if (waitForAi) {
+      await runPromise.catch(() => {});
+    } else {
+      runPromise.catch((err) => {
+        console.error(`Background RIASEC AI task failed for ${key}:`, err?.message || err);
+      });
+    }
+    return;
+  }
+
+  // Another worker/process owns the in-flight AI call. When the caller needs
+  // the completed narrative (e.g. report email), wait briefly for it.
+  if (waitForAi) {
+    await waitForRiasecAiCompletion(key);
+  }
+}
+
+async function generateResultFromSurvey(surveyResponse, options = {}) {
+  const { waitForAi = true } = options;
   if (!surveyResponse) throw new Error('Missing surveyResponse');
 
   // normalize answers
@@ -176,6 +316,12 @@ async function generateResultFromSurvey(surveyResponse) {
   const summary = Object.entries(finalScores).map(([t, s]) => `${t}: ${s}`).join(', ');
   const isRiasec = String(surveyId) === RIASEC_SURVEY_ID;
 
+  // Build the deterministic RIASEC metadata before the upsert so the pending
+  // Result document can be returned (and displayed) without waiting for AI.
+  const riasecPayload = isRiasec
+    ? buildRiasecAiPayload({ ctx, filteredFinalScores, answers, questions })
+    : null;
+
   // ---------------------------
   // ⭐ UPSERT-ONLY (PREVENT DUPLICATES REGARDLESS OF CLUSTER SIZE)
   // The unique attemptId index + insert-winner check guarantees that only the
@@ -198,7 +344,12 @@ async function generateResultFromSurvey(surveyResponse) {
           finalScores: filteredFinalScores,
           advanced: ctx,
           aiStatus: isRiasec ? "pending" : "not_applicable",
-          aiAnalysis: null
+          aiStartedAt: null,
+          aiCompletedAt: null,
+          aiAnalysis: null,
+          endorsedStatementsByTopTrait: riasecPayload
+            ? riasecPayload.endorsedStatementsByTopTrait
+            : null,
         }
       },
       { new: false, upsert: true } // new:false gives old doc if existed
@@ -214,9 +365,30 @@ async function generateResultFromSurvey(surveyResponse) {
     }
   }
 
-  // If result already existed, return existing doc without calling OpenAI.
+  // If result already existed, return existing doc (or wait for an already
+  // pending AI analysis when the caller explicitly needs the narrative).
   if (existing) {
     console.log(`♻️ Result already existed for attempt ${attemptId}`);
+
+    if (isRiasec && riasecPayload && !existing.endorsedStatementsByTopTrait) {
+      await Result.updateOne(
+        { attemptId, endorsedStatementsByTopTrait: null },
+        { $set: { endorsedStatementsByTopTrait: riasecPayload.endorsedStatementsByTopTrait } }
+      ).catch(() => {});
+      existing.endorsedStatementsByTopTrait = riasecPayload.endorsedStatementsByTopTrait;
+    }
+
+    if (isRiasec && existing.aiStatus === 'pending') {
+      await ensureRiasecAiAnalysis({
+        attemptId,
+        payload: riasecPayload,
+        waitForAi,
+      });
+      if (waitForAi) {
+        return (await Result.findOne({ attemptId })) || existing;
+      }
+    }
+
     return existing;
   }
 
@@ -229,47 +401,20 @@ async function generateResultFromSurvey(surveyResponse) {
     { $set: { scores: filteredFinalScores, advanced: ctx } }
   );
 
-  let finalResult = createdResult;
-
   if (isRiasec) {
-    const payload = buildRiasecAiPayload({
-      ctx,
-      filteredFinalScores,
-      answers,
-      questions,
+    await ensureRiasecAiAnalysis({
+      attemptId,
+      payload: riasecPayload,
+      waitForAi,
     });
 
-    let aiAnalysis = null;
-    try {
-      aiAnalysis = await riasecAiAnalyzer.generateRiasecAiAnalysis({
-        attemptId: String(attemptId),
-        payload,
-      });
-    } catch (err) {
-      console.error('RIASEC AI analysis failed:', err.message || err);
-    }
-
-    try {
-      if (aiAnalysis) {
-        await Result.updateOne(
-          { attemptId },
-          { $set: { aiStatus: "completed", aiAnalysis } }
-        );
-      } else {
-        await Result.updateOne(
-          { attemptId },
-          { $set: { aiStatus: "failed", aiAnalysis: null } }
-        );
-      }
-    } catch (err) {
-      console.error('Could not persist RIASEC AI analysis:', err.message || err);
-    }
-
-    finalResult = (await Result.findOne({ attemptId })) || createdResult;
+    const finalResult = (await Result.findOne({ attemptId })) || createdResult;
+    console.log(`✅ Result generated for ${username} (${surveyId})`);
+    return finalResult;
   }
 
   console.log(`✅ Result generated for ${username} (${surveyId})`);
-  return finalResult;
+  return createdResult;
 }
 
 module.exports = { generateResultFromSurvey };
