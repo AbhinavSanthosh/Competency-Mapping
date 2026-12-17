@@ -77,7 +77,7 @@ const resultWorker = new Worker(
         "reportEmail",
         { attemptId: String(attemptId) },
         {
-          jobId: `reportEmail:${attemptId}`,
+          jobId: `reportEmail-${attemptId}`,
           attempts: 3,
           backoff: { type: "exponential", delay: 5000 },
           removeOnComplete: 100,

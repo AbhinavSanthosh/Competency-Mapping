@@ -21,7 +21,7 @@ async function processPendingSurveyResponses() {
           {
             attemptId: doc._id.toString(),
           },
-          { jobId: `generateResult:${doc._id}` }
+          { jobId: `generateResult-${doc._id}` }
         );
         count++;
       }
@@ -57,7 +57,7 @@ async function startSurveyResponseWatcher() {
         {
           attemptId: doc._id.toString(),
         },
-        { jobId: `generateResult:${doc._id}` }
+        { jobId: `generateResult-${doc._id}` }
       );
       console.log(`📥 New job queued: ${doc._id}`);
     });
