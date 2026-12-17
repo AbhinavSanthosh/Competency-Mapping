@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { MainLayout } from '@/components/layout/main-layout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,11 +24,18 @@ import {
   RefreshCw,
   ShieldAlert,
   Inbox,
+  X,
+  Eye,
+  Sparkles,
 } from 'lucide-react';
 
 const API_BASE = '/backend/api/admin';
 
 type TabKey = 'overview' | 'users' | 'results' | 'emails' | 'ai';
+
+const BRAND = '#2E58A6';
+const INK = '#032B61';
+const MUTED = '#6B86B4';
 
 const AI_STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -92,19 +99,9 @@ function fmtDate(value?: string | null) {
   });
 }
 
-function SortableHeader({
-  label,
-  active,
-  dir,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  dir: 'asc' | 'desc';
-  onClick: () => void;
-}) {
+function SortableHeader({ label, active, dir, onClick }: { label: string; active: boolean; dir: 'asc' | 'desc'; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex items-center gap-1 font-semibold hover:text-[#2E58A6]">
+    <button type="button" onClick={onClick} className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide hover:text-[#2E58A6]">
       {label}
       {active ? (
         dir === 'asc' ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />
@@ -115,17 +112,7 @@ function SortableHeader({
   );
 }
 
-function Pagination({
-  page,
-  total,
-  limit,
-  onPage,
-}: {
-  page: number;
-  total: number;
-  limit: number;
-  onPage: (page: number) => void;
-}) {
+function Pagination({ page, total, limit, onPage }: { page: number; total: number; limit: number; onPage: (page: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / limit));
   return (
     <div className="flex items-center justify-between gap-2 px-1 py-2">
@@ -153,32 +140,56 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function Stat({ label, value, icon: Icon, tint }: { label: string; value: string | number; icon?: any; tint?: string }) {
   return (
-    <div className="rounded-xl bg-[#F8FBFF] p-3">
-      <p className="text-xs text-[#6B86B4]">{label}</p>
-      <p className="text-sm font-semibold text-[#032B61]">{value}</p>
-    </div>
+    <Card className="overflow-hidden rounded-2xl border-0 shadow-sm">
+      <CardContent className="flex items-center gap-3 p-4">
+        {Icon && (
+          <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', tint || 'bg-[#2E58A6]/10 text-[#2E58A6]')}>
+            <Icon className="h-5 w-5" />
+          </div>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-xs font-medium text-[#6B86B4]">{label}</p>
+          <p className="text-xl font-bold text-[#032B61]">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
+}
+
+function tabFromHash(): TabKey {
+  if (typeof window === 'undefined') return 'overview';
+  const h = window.location.hash.replace('#', '');
+  return h === 'users' || h === 'results' || h === 'emails' || h === 'ai' ? (h as TabKey) : 'overview';
 }
 
 export default function AdminPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const [authState, setAuthState] = useState<'loading' | 'ready' | 'forbidden'>('loading');
-  const [tab, setTab] = useState<TabKey>(() => {
-    const t = searchParams.get('tab');
-    return t === 'users' || t === 'results' || t === 'emails' || t === 'ai' ? t : 'overview';
-  });
+  const [tab, setTab] = useState<TabKey>('overview');
 
-  const changeTab = useCallback(
-    (next: TabKey) => {
-      setTab(next);
-      router.replace(next === 'overview' ? '/admin' : `/admin?tab=${next}`, { scroll: false });
-    },
-    [router]
-  );
+  // Keep the active tab in sync with the URL hash so sidebar links (e.g.
+  // /admin#users) switch tabs on navigation.
+  useEffect(() => {
+    setTab(tabFromHash());
+    const onHash = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const changeTab = useCallback((next: TabKey) => {
+    setTab(next);
+    if (next === 'overview') {
+      if (window.location.hash) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        window.dispatchEvent(new Event('hashchange'));
+      }
+    } else if (window.location.hash !== `#${next}`) {
+      window.location.hash = next;
+    }
+  }, []);
 
   // Guard: only admins may enter.
   useEffect(() => {
@@ -225,7 +236,7 @@ function ForbiddenView() {
   const router = useRouter();
   return (
     <div className="mx-auto max-w-md py-20 text-center">
-      <Card className="border-0 shadow-sm">
+      <Card className="rounded-2xl border-0 shadow-sm">
         <CardContent className="flex flex-col items-center gap-4 p-8">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-red-100">
             <ShieldAlert className="h-7 w-7 text-red-600" />
@@ -255,11 +266,18 @@ function Header({ tab, onChange }: { tab: TabKey; onChange: (t: TabKey) => void 
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div>
-        <h1 className="text-3xl font-bold text-[#032B61]">Admin</h1>
-        <p className="mt-1 text-[#6B86B4]">Manage users, results, and monitor email &amp; AI usage.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: BRAND }}>
+          Administrator
+        </p>
+        <h1 className="text-3xl font-bold" style={{ color: INK }}>
+          Admin Console
+        </h1>
+        <p className="mt-1" style={{ color: MUTED }}>
+          Manage users and results, and monitor email &amp; AI usage.
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-black/5">
           {tabs.map((t) => (
             <button
               key={t.key}
@@ -267,7 +285,9 @@ function Header({ tab, onChange }: { tab: TabKey; onChange: (t: TabKey) => void 
               onClick={() => onChange(t.key)}
               className={cn(
                 'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
-                tab === t.key ? 'bg-[#2E58A6] text-white' : 'text-[#6B86B4] hover:bg-[#F2E5D8]'
+                tab === t.key
+                  ? 'bg-gradient-to-r from-[#2E58A6] to-[#032B61] text-white shadow-sm'
+                  : 'text-[#6B86B4] hover:bg-[#F2E5D8]'
               )}
             >
               {t.label}
@@ -308,21 +328,13 @@ function OverviewTab() {
   }, [load]);
 
   const s = stats?.Stats;
-  const cards = s
-    ? [
-        { label: 'Users', value: s.users, icon: Users, tint: 'bg-[#2E58A6]/10 text-[#2E58A6]' },
-        { label: 'Responses', value: s.responses, icon: FileText, tint: 'bg-[#032B61]/10 text-[#032B61]' },
-        { label: 'Results', value: s.results, icon: Activity, tint: 'bg-[#C6902A]/10 text-[#C6902A]' },
-        { label: 'Emails', value: `${s.emails?.sent ?? 0}/${s.emails?.total ?? 0}`, icon: Mail, tint: 'bg-emerald-100 text-emerald-600' },
-        { label: 'AI calls', value: s.ai?.calls ?? 0, icon: Brain, tint: 'bg-violet-100 text-violet-600' },
-        { label: 'Prompt tokens', value: (s.ai?.promptTokens ?? 0).toLocaleString(), icon: Search, tint: 'bg-sky-100 text-sky-600' },
-      ]
-    : [];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#032B61]">Platform snapshot</h2>
+        <h2 className="text-lg font-semibold" style={{ color: INK }}>
+          Platform snapshot
+        </h2>
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>
           {loading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-2 h-3.5 w-3.5" />}
           Refresh
@@ -333,31 +345,22 @@ function OverviewTab() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-6 w-6 animate-spin text-[#2E58A6]" />
         </div>
-      ) : (
+      ) : s ? (
         <>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            {cards.map((c) => {
-              const Icon = c.icon;
-              return (
-                <Card key={c.label} className="border-0 shadow-sm">
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', c.tint)}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs text-[#6B86B4]">{c.label}</p>
-                      <p className="text-lg font-bold text-[#032B61]">{c.value}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+            <Stat label="Users" value={s.users} icon={Users} tint="bg-[#2E58A6]/10 text-[#2E58A6]" />
+            <Stat label="Responses" value={s.responses} icon={FileText} tint="bg-[#032B61]/10 text-[#032B61]" />
+            <Stat label="Results" value={s.results} icon={Activity} tint="bg-[#C6902A]/10 text-[#C6902A]" />
+            <Stat label="Emails sent" value={`${s.emails?.sent ?? 0}/${s.emails?.total ?? 0}`} icon={Mail} tint="bg-emerald-100 text-emerald-600" />
+            <Stat label="AI calls" value={s.ai?.calls ?? 0} icon={Brain} tint="bg-violet-100 text-violet-600" />
+            <Stat label="Prompt tokens" value={(s.ai?.promptTokens ?? 0).toLocaleString()} icon={Search} tint="bg-sky-100 text-sky-600" />
           </div>
 
           {stats?.RecentUsers && (
-            <Card className="border-0 shadow-sm">
+            <Card className="rounded-2xl border-0 shadow-sm">
               <CardHeader>
-                <CardTitle className="text-[#032B61]">Recently joined</CardTitle>
+                <CardTitle style={{ color: INK }}>Recently joined</CardTitle>
+                <CardDescription style={{ color: MUTED }}>Latest accounts on the platform.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ul className="divide-y divide-slate-100">
@@ -377,8 +380,36 @@ function OverviewTab() {
             </Card>
           )}
         </>
+      ) : (
+        <EmptyState message="No stats available." />
       )}
     </div>
+  );
+}
+
+function FilterInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative min-w-[220px] flex-1">
+      <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-[#032B61] shadow-sm outline-none transition focus:border-[#2E58A6] focus:ring-2 focus:ring-[#2E58A6]/15"
+      />
+    </div>
+  );
+}
+
+function FilterSelect({ value, onChange, children }: { value: string; onChange: (v: string) => void; children: React.ReactNode }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#032B61] shadow-sm outline-none transition focus:border-[#2E58A6] focus:ring-2 focus:ring-[#2E58A6]/15"
+    >
+      {children}
+    </select>
   );
 }
 
@@ -439,30 +470,12 @@ function UsersTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-            placeholder="Search name, email or username…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#2E58A6]"
-          />
-        </div>
-        <select
-          value={role}
-          onChange={(e) => {
-            setPage(1);
-            setRole(e.target.value);
-          }}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#2E58A6]"
-        >
+        <FilterInput value={search} onChange={(v) => { setPage(1); setSearch(v); }} placeholder="Search name, email or username…" />
+        <FilterSelect value={role} onChange={(v) => { setPage(1); setRole(v); }}>
           <option value="">All roles</option>
           <option value="student">student</option>
           <option value="admin">admin</option>
-        </select>
+        </FilterSelect>
         <Button
           variant="outline"
           size="sm"
@@ -470,17 +483,7 @@ function UsersTab() {
             downloadCsv(
               'users.csv',
               ['Name', 'Email', 'Username', 'Class', 'Roles', 'Attempts', 'Results', 'Last attempt', 'Created'],
-              users.map((u) => [
-                u.name,
-                u.email,
-                u.username,
-                u.class,
-                (u.roles || []).join('|'),
-                u.attemptsCount,
-                u.resultsCount,
-                fmtDate(u.lastAttemptAt),
-                fmtDate(u.createdAt),
-              ])
+              users.map((u) => [u.name, u.email, u.username, u.class, (u.roles || []).join('|'), u.attemptsCount, u.resultsCount, fmtDate(u.lastAttemptAt), fmtDate(u.createdAt)])
             )
           }
         >
@@ -493,20 +496,20 @@ function UsersTab() {
         </Button>
       </div>
 
-      <Card className="border-0 shadow-sm">
+      <Card className="rounded-2xl border-0 shadow-sm">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-[#6B86B4]">
-                  <th className="px-4 py-3">
+                <tr className="border-b border-slate-100 bg-[#F8FBFF] text-left text-[11px] uppercase tracking-wide text-[#6B86B4]">
+                  <th className="px-4 py-3 font-semibold">
                     <SortableHeader label="Name" active={sort === 'name'} dir={dir} onClick={() => sortBy('name')} />
                   </th>
-                  <th className="px-4 py-3">Class</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3 text-right">Answers</th>
-                  <th className="px-4 py-3 text-right">Results</th>
-                  <th className="px-4 py-3">
+                  <th className="px-4 py-3 font-semibold">Class</th>
+                  <th className="px-4 py-3 font-semibold">Role</th>
+                  <th className="px-4 py-3 text-right font-semibold">Answers</th>
+                  <th className="px-4 py-3 text-right font-semibold">Results</th>
+                  <th className="px-4 py-3 font-semibold">
                     <SortableHeader label="Last active" active={sort === 'createdAt'} dir={dir} onClick={() => sortBy('createdAt')} />
                   </th>
                 </tr>
@@ -526,7 +529,7 @@ function UsersTab() {
                   </tr>
                 ) : (
                   users.map((u) => (
-                    <tr key={u.id} onClick={() => openDetail(u.id)} className="cursor-pointer border-b border-slate-50 hover:bg-[#F8FBFF]">
+                    <tr key={u.id} onClick={() => openDetail(u.id)} className="cursor-pointer border-b border-slate-50 transition-colors hover:bg-[#F8FBFF]">
                       <td className="px-4 py-3">
                         <div className="font-medium text-[#032B61]">{u.name || u.username}</div>
                         <div className="text-xs text-[#6B86B4]">{u.email}</div>
@@ -553,7 +556,7 @@ function UsersTab() {
       </Card>
 
       {detailLoading && (
-        <Card className="border-0 shadow-sm">
+        <Card className="rounded-2xl border-0 shadow-sm">
           <CardContent className="py-8 text-center">
             <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#2E58A6]" />
           </CardContent>
@@ -567,15 +570,16 @@ function UsersTab() {
 function UserDetail({ detail, onClose }: { detail: any; onClose: () => void }) {
   const u = detail.User;
   return (
-    <Card className="border-0 shadow-sm">
+    <Card className="rounded-2xl border-0 shadow-sm">
       <CardHeader className="flex flex-row items-start justify-between">
         <div>
-          <CardTitle className="text-[#032B61]">{u.name || u.username}</CardTitle>
-          <CardDescription className="text-[#6B86B4]">
+          <CardTitle style={{ color: INK }}>{u.name || u.username}</CardTitle>
+          <CardDescription style={{ color: MUTED }}>
             {u.email} · {u.username}
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" onClick={onClose}>
+          <X className="mr-1.5 h-3.5 w-3.5" />
           Close
         </Button>
       </CardHeader>
@@ -591,12 +595,10 @@ function UserDetail({ detail, onClose }: { detail: any; onClose: () => void }) {
           {detail.Results?.length ? (
             <div className="space-y-2">
               {detail.Results.map((r: any) => (
-                <div key={r.attemptId} className="rounded-xl border border-slate-100 p-3">
+                <div key={r.attemptId} className="rounded-xl border border-slate-100 bg-[#F8FBFF] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-[#032B61]">{r.testName}</span>
-                    <Badge variant="secondary" className={AI_STATUS_COLORS[r.aiStatus] || 'bg-slate-100 text-slate-600'}>
-                      {r.aiStatus}
-                    </Badge>
+                    <Badge variant="secondary" className={AI_STATUS_COLORS[r.aiStatus] || 'bg-slate-100 text-slate-600'}>{r.aiStatus}</Badge>
                   </div>
                   {r.hollandCode && <p className="mt-1 text-xs font-semibold text-[#2E58A6]">Holland Code: {r.hollandCode}</p>}
                   {r.overallSummary && <p className="mt-1 text-xs text-[#6B86B4]">{r.overallSummary}</p>}
@@ -613,7 +615,7 @@ function UserDetail({ detail, onClose }: { detail: any; onClose: () => void }) {
           {detail.Attempts?.length ? (
             <div className="space-y-3">
               {detail.Attempts.map((a: any) => (
-                <details key={a.attemptId} className="rounded-xl border border-slate-100">
+                <details key={a.attemptId} className="rounded-xl border border-slate-100 bg-white">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3">
                     <span className="font-medium text-[#032B61]">{a.testName}</span>
                     <span className="text-xs text-[#6B86B4]">
@@ -656,6 +658,8 @@ function ResultsTab() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [aiStatus, setAiStatus] = useState('');
+  const [viewing, setViewing] = useState<any>(null);
+  const [viewingLoading, setViewingLoading] = useState(false);
   const debouncedSearch = useDebouncedValue(search, 400);
 
   const load = useCallback(async () => {
@@ -680,71 +684,62 @@ function ResultsTab() {
     load();
   }, [load]);
 
+  const openResult = async (attemptId: string) => {
+    setViewingLoading(true);
+    setViewing(null);
+    const { res, data } = await adminFetch(`/results/${attemptId}`);
+    setViewingLoading(false);
+    if (res.ok) setViewing(data.Result);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-            placeholder="Search by user, attempt id or summary…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#2E58A6]"
-          />
-        </div>
-        <select
-          value={aiStatus}
-          onChange={(e) => {
-            setPage(1);
-            setAiStatus(e.target.value);
-          }}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#2E58A6]"
-        >
+        <FilterInput value={search} onChange={(v) => { setPage(1); setSearch(v); }} placeholder="Search by user, attempt id or summary…" />
+        <FilterSelect value={aiStatus} onChange={(v) => { setPage(1); setAiStatus(v); }}>
           <option value="">All AI states</option>
           <option value="completed">completed</option>
           <option value="pending">pending</option>
           <option value="failed">failed</option>
           <option value="not_applicable">not_applicable</option>
-        </select>
+        </FilterSelect>
         <Button variant="outline" size="sm" onClick={load}>
           <RefreshCw className="mr-2 h-3.5 w-3.5" />
           Refresh
         </Button>
       </div>
 
-      <Card className="border-0 shadow-sm">
+      <Card className="rounded-2xl border-0 shadow-sm">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-[#6B86B4]">
-                  <th className="px-4 py-3">User</th>
-                  <th className="px-4 py-3">Test</th>
-                  <th className="px-4 py-3">Holland</th>
-                  <th className="px-4 py-3">AI</th>
-                  <th className="px-4 py-3">Summary</th>
-                  <th className="px-4 py-3">Date</th>
+                <tr className="border-b border-slate-100 bg-[#F8FBFF] text-left text-[11px] uppercase tracking-wide text-[#6B86B4]">
+                  <th className="px-4 py-3 font-semibold">User</th>
+                  <th className="px-4 py-3 font-semibold">Test</th>
+                  <th className="px-4 py-3 font-semibold">Holland</th>
+                  <th className="px-4 py-3 font-semibold">AI</th>
+                  <th className="px-4 py-3 font-semibold">Summary</th>
+                  <th className="px-4 py-3 font-semibold">Date</th>
+                  <th className="px-4 py-3 font-semibold" />
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center">
+                    <td colSpan={7} className="px-4 py-12 text-center">
                       <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#2E58A6]" />
                     </td>
                   </tr>
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <EmptyState message="No results match." />
                     </td>
                   </tr>
                 ) : (
                   rows.map((r) => (
-                    <tr key={r.attemptId} className="border-b border-slate-50">
+                    <tr key={r.attemptId} className="border-b border-slate-50 transition-colors hover:bg-[#F8FBFF]">
                       <td className="px-4 py-3">
                         <div className="font-medium text-[#032B61]">{r.userName}</div>
                         <div className="text-xs text-[#6B86B4]">{r.userEmail}</div>
@@ -752,12 +747,16 @@ function ResultsTab() {
                       <td className="px-4 py-3 text-[#6B86B4]">{r.testName}</td>
                       <td className="px-4 py-3 font-semibold text-[#2E58A6]">{r.hollandCode || '—'}</td>
                       <td className="px-4 py-3">
-                        <Badge variant="secondary" className={AI_STATUS_COLORS[r.aiStatus] || 'bg-slate-100 text-slate-600'}>
-                          {r.aiStatus}
-                        </Badge>
+                        <Badge variant="secondary" className={AI_STATUS_COLORS[r.aiStatus] || 'bg-slate-100 text-slate-600'}>{r.aiStatus}</Badge>
                       </td>
                       <td className="max-w-xs px-4 py-3 text-xs text-[#6B86B4]">{r.overallSummary || '—'}</td>
                       <td className="px-4 py-3 text-[#6B86B4]">{fmtDate(r.createdAt)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Button variant="outline" size="sm" onClick={() => openResult(r.attemptId)}>
+                          <Eye className="mr-1.5 h-3.5 w-3.5" />
+                          View
+                        </Button>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -769,6 +768,218 @@ function ResultsTab() {
           </div>
         </CardContent>
       </Card>
+
+      {viewingLoading && (
+        <Card className="rounded-2xl border-0 shadow-sm">
+          <CardContent className="py-8 text-center">
+            <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#2E58A6]" />
+          </CardContent>
+        </Card>
+      )}
+      {viewing && <ResultModal result={viewing} onClose={() => setViewing(null)} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Result detail modal
+// ---------------------------------------------------------------------------
+function ResultModal({ result, onClose }: { result: any; onClose: () => void }) {
+  const ai = result.aiAnalysis;
+  const percentages = result.advanced?.percentages;
+  const percentEntries = percentages && !Array.isArray(percentages) ? Object.entries(percentages) : [];
+  const finalEntries = result.finalScores && typeof result.finalScores === 'object' ? Object.entries(result.finalScores) : [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#032B61]/30 p-4 backdrop-blur-sm sm:p-8" onClick={onClose}>
+      <div
+        className="my-4 w-full max-w-4xl rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 rounded-t-2xl border-b bg-white/95 px-6 py-4 backdrop-blur">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: BRAND }}>
+              Result detail
+            </p>
+            <h2 className="truncate text-xl font-semibold" style={{ color: INK }}>
+              {result.test?.name || 'Result'}
+            </h2>
+            <p className="text-sm" style={{ color: MUTED }}>
+              {result.user?.name || result.user?.email} · {result.user?.email}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge variant="secondary" className={AI_STATUS_COLORS[result.aiStatus] || 'bg-slate-100 text-slate-600'}>
+              {result.aiStatus}
+            </Badge>
+            <Button variant="outline" size="icon" onClick={onClose} aria-label="Close">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-6 px-6 py-6">
+          <div className="flex flex-wrap items-center gap-3">
+            {result.hollandCode && (
+              <span className="rounded-xl px-4 py-2 font-semibold" style={{ backgroundColor: '#EEF4FF', color: BRAND }}>
+                {result.hollandCode}
+              </span>
+            )}
+            <span className="text-xs" style={{ color: MUTED }}>
+              {fmtDate(result.createdAt)}
+            </span>
+          </div>
+
+          {result.overallSummary && (
+            <p className="rounded-xl border border-slate-100 bg-[#F8FBFF] p-4 text-sm leading-relaxed" style={{ color: INK }}>
+              {result.overallSummary}
+            </p>
+          )}
+
+          {finalEntries.length > 0 && (
+            <div>
+              <h3 className="mb-3 text-sm font-semibold" style={{ color: INK }}>
+                Trait scores
+              </h3>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {finalEntries.map(([trait, value]: [string, any]) => {
+                  const pct = percentEntries.find(([t]) => t === trait)?.[1];
+                  const percent = typeof pct === 'number' ? pct : Math.min(100, Math.round((Number(value) || 0) * 100 / 7));
+                  return (
+                    <div key={trait} className="space-y-1 rounded-xl border border-slate-100 p-3">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-medium" style={{ color: INK }}>{trait}</span>
+                        <span className="font-semibold tabular-nums" style={{ color: INK }}>
+                          {typeof pct === 'number' ? `${Math.round(pct)}%` : String(value)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, percent))}%`, background: 'linear-gradient(90deg, #032B61 0%, #2E58A6 100%)' }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {result.traitBreakdown?.length > 0 && (
+            <div>
+              <h3 className="mb-3 text-sm font-semibold" style={{ color: INK }}>
+                Breakdown
+              </h3>
+              <div className="overflow-hidden rounded-xl border border-slate-100">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-[#F8FBFF] text-left text-[11px] uppercase tracking-wide text-[#6B86B4]">
+                      <th className="px-4 py-2 font-semibold">Trait</th>
+                      <th className="px-4 py-2 font-semibold">Score</th>
+                      <th className="px-4 py-2 font-semibold">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.traitBreakdown.map((t: any) => (
+                      <tr key={t.trait} className="border-t border-slate-50">
+                        <td className="px-4 py-2 font-medium text-[#032B61]">{t.trait}</td>
+                        <td className="px-4 py-2 text-[#6B86B4]">{t.score}</td>
+                        <td className="px-4 py-2 text-[#6B86B4]">{t.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {ai ? (
+            <div className="space-y-5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#C6902A]" />
+                <h3 className="text-sm font-semibold" style={{ color: INK }}>
+                  AI career insight
+                </h3>
+              </div>
+
+              {ai.archetypeTitle && <p className="text-2xl font-semibold" style={{ color: INK }}>{ai.archetypeTitle}</p>}
+              {ai.executiveSummary && <p className="text-sm leading-relaxed" style={{ color: MUTED }}>{ai.executiveSummary}</p>}
+              {ai.profileShapeNote && (
+                <p className="rounded-xl p-4 text-sm leading-relaxed" style={{ backgroundColor: '#F7F9FC', color: INK }}>
+                  {ai.profileShapeNote}
+                </p>
+              )}
+
+              {ai.topTraitInsights?.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold" style={{ color: INK }}>Top traits</h4>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {ai.topTraitInsights.map((t: any) => (
+                      <div key={t.trait} className="rounded-xl border border-slate-100 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold" style={{ color: INK }}>{t.trait}</span>
+                          <span className="text-xs font-semibold text-[#2E58A6]">{t.percent}%</span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed" style={{ color: MUTED }}>{t.strengthNarrative}</p>
+                        <p className="mt-1 text-xs leading-relaxed italic" style={{ color: MUTED }}>{t.idealWorkEnvironment}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {ai.growthAndBlindSpots?.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold" style={{ color: INK }}>Watch-outs &amp; tips</h4>
+                  <div className="space-y-2">
+                    {ai.growthAndBlindSpots.map((g: any) => (
+                      <div key={`${g.trait}-${g.blindSpot}`} className="rounded-xl border border-slate-100 p-3">
+                        <p className="text-sm font-semibold" style={{ color: INK }}>{g.trait}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed" style={{ color: MUTED }}>{g.blindSpot}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed" style={{ color: MUTED }}>
+                          <span className="font-medium text-[#2E58A6]">Try this:</span> {g.actionableAdvice}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {ai.careerMatches?.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold" style={{ color: INK }}>Career matches</h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {ai.careerMatches.map((c: any) => (
+                      <div key={`${c.role}-${c.industry}`} className="rounded-xl border border-slate-100 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold" style={{ color: INK }}>{c.role}</span>
+                          <span className="text-xs font-semibold text-[#2E58A6]">{c.hollandAlignment}</span>
+                        </div>
+                        <p className="text-xs" style={{ color: MUTED }}>{c.industry}</p>
+                        <p className="mt-1 text-xs leading-relaxed" style={{ color: MUTED }}>{c.whyItFits}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {ai.nextSteps?.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-sm font-semibold" style={{ color: INK }}>Next steps</h4>
+                  <ul className="space-y-2">
+                    {ai.nextSteps.map((s: string, i: number) => (
+                      <li key={i} className="flex items-start gap-2 text-sm" style={{ color: MUTED }}>
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF4FF] text-[11px] font-bold text-[#2E58A6]">{i + 1}</span>
+                        {s}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <EmptyState message="No AI analysis for this result." />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -820,49 +1031,31 @@ function EmailsTab() {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-            placeholder="Search recipient, kind or subject…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#2E58A6]"
-          />
-        </div>
-        <select
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#2E58A6]"
-        >
+        <FilterInput value={search} onChange={(v) => { setPage(1); setSearch(v); }} placeholder="Search recipient, kind or subject…" />
+        <FilterSelect value={status} onChange={(v) => { setPage(1); setStatus(v); }}>
           <option value="">All statuses</option>
           <option value="sent">sent</option>
           <option value="failed">failed</option>
           <option value="pending">pending</option>
-        </select>
+        </FilterSelect>
         <Button variant="outline" size="sm" onClick={load}>
           <RefreshCw className="mr-2 h-3.5 w-3.5" />
           Refresh
         </Button>
       </div>
 
-      <Card className="border-0 shadow-sm">
+      <Card className="rounded-2xl border-0 shadow-sm">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-[#6B86B4]">
-                  <th className="px-4 py-3">To</th>
-                  <th className="px-4 py-3">Kind</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Provider</th>
-                  <th className="px-4 py-3">Error</th>
-                  <th className="px-4 py-3">Sent at</th>
+                <tr className="border-b border-slate-100 bg-[#F8FBFF] text-left text-[11px] uppercase tracking-wide text-[#6B86B4]">
+                  <th className="px-4 py-3 font-semibold">To</th>
+                  <th className="px-4 py-3 font-semibold">Kind</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Provider</th>
+                  <th className="px-4 py-3 font-semibold">Error</th>
+                  <th className="px-4 py-3 font-semibold">Sent at</th>
                 </tr>
               </thead>
               <tbody>
@@ -880,13 +1073,11 @@ function EmailsTab() {
                   </tr>
                 ) : (
                   rows.map((e) => (
-                    <tr key={e._id} className="border-b border-slate-50">
+                    <tr key={e._id} className="border-b border-slate-50 transition-colors hover:bg-[#F8FBFF]">
                       <td className="px-4 py-3 text-[#032B61]">{e.to}</td>
                       <td className="px-4 py-3 text-xs text-[#6B86B4]">{e.kind}</td>
                       <td className="px-4 py-3">
-                        <Badge variant="secondary" className={MAIL_STATUS_COLORS[e.status] || 'bg-slate-100 text-slate-600'}>
-                          {e.status}
-                        </Badge>
+                        <Badge variant="secondary" className={MAIL_STATUS_COLORS[e.status] || 'bg-slate-100 text-slate-600'}>{e.status}</Badge>
                       </td>
                       <td className="px-4 py-3 text-[#6B86B4]">{e.provider || '—'}</td>
                       <td className="max-w-xs px-4 py-3 text-xs text-red-500">{e.error || '—'}</td>
@@ -947,60 +1138,42 @@ function AiTab() {
     <div className="space-y-4">
       {summary && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-          <Stat label="Calls" value={summary.calls ?? 0} />
-          <Stat label="Succeeded" value={summary.ok ?? 0} />
-          <Stat label="Failed" value={summary.failed ?? 0} />
+          <Stat label="Calls" value={summary.calls ?? 0} icon={Brain} tint="bg-violet-100 text-violet-600" />
+          <Stat label="Succeeded" value={summary.ok ?? 0} icon={Activity} tint="bg-emerald-100 text-emerald-600" />
+          <Stat label="Failed" value={summary.failed ?? 0} icon={ShieldAlert} tint="bg-red-100 text-red-600" />
           <Stat label="Prompt tokens" value={(summary.promptTokens ?? 0).toLocaleString()} />
           <Stat label="Completion tokens" value={(summary.completionTokens ?? 0).toLocaleString()} />
           <Stat label="Avg duration" value={`${summary.avgDurationMs ?? 0}ms`} />
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-            placeholder="Search attempt, model or error…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#2E58A6]"
-          />
-        </div>
-        <select
-          value={ok}
-          onChange={(e) => {
-            setPage(1);
-            setOk(e.target.value);
-          }}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#2E58A6]"
-        >
+        <FilterInput value={search} onChange={(v) => { setPage(1); setSearch(v); }} placeholder="Search attempt, model or error…" />
+        <FilterSelect value={ok} onChange={(v) => { setPage(1); setOk(v); }}>
           <option value="">All calls</option>
           <option value="true">succeeded</option>
           <option value="false">failed</option>
-        </select>
+        </FilterSelect>
         <Button variant="outline" size="sm" onClick={load}>
           <RefreshCw className="mr-2 h-3.5 w-3.5" />
           Refresh
         </Button>
       </div>
 
-      <Card className="border-0 shadow-sm">
+      <Card className="rounded-2xl border-0 shadow-sm">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-[#6B86B4]">
-                  <th className="px-4 py-3">Attempt</th>
-                  <th className="px-4 py-3">Model</th>
-                  <th className="px-4 py-3 text-right">Prompt</th>
-                  <th className="px-4 py-3 text-right">Cached</th>
-                  <th className="px-4 py-3 text-right">Completion</th>
-                  <th className="px-4 py-3 text-right">Cache hit</th>
-                  <th className="px-4 py-3 text-right">Duration</th>
-                  <th className="px-4 py-3">Result</th>
-                  <th className="px-4 py-3">At</th>
+                <tr className="border-b border-slate-100 bg-[#F8FBFF] text-left text-[11px] uppercase tracking-wide text-[#6B86B4]">
+                  <th className="px-4 py-3 font-semibold">Attempt</th>
+                  <th className="px-4 py-3 font-semibold">Model</th>
+                  <th className="px-4 py-3 text-right font-semibold">Prompt</th>
+                  <th className="px-4 py-3 text-right font-semibold">Cached</th>
+                  <th className="px-4 py-3 text-right font-semibold">Completion</th>
+                  <th className="px-4 py-3 text-right font-semibold">Cache hit</th>
+                  <th className="px-4 py-3 text-right font-semibold">Duration</th>
+                  <th className="px-4 py-3 font-semibold">Result</th>
+                  <th className="px-4 py-3 font-semibold">At</th>
                 </tr>
               </thead>
               <tbody>
@@ -1018,7 +1191,7 @@ function AiTab() {
                   </tr>
                 ) : (
                   rows.map((a) => (
-                    <tr key={a._id} className="border-b border-slate-50">
+                    <tr key={a._id} className="border-b border-slate-50 transition-colors hover:bg-[#F8FBFF]">
                       <td className="px-4 py-3 text-[#6B86B4]">{a.attemptId || '—'}</td>
                       <td className="px-4 py-3">{a.model}</td>
                       <td className="px-4 py-3 text-right">{a.promptTokens}</td>
