@@ -70,6 +70,27 @@ type KolbAnswer = { kind: 'kolb'; ranked: KolbRankedItem[] };
 type Answer = MCQAnswer | KolbAnswer;
 type AnswersState = { [questionId: string]: Answer };
 
+/** Whether a stored answer actually answers the given question. */
+function isQuestionAnswered(question: Question, answer: Answer | undefined): boolean {
+  if (!answer) return false;
+
+  if (answer.kind === 'kolb') {
+    const optionIds = (question.options as KolbOption[]).map((opt) => opt.mode ?? opt._id);
+    if (optionIds.length === 0) return answer.ranked.length > 0;
+    const rankedIds = new Set(answer.ranked.map((item) => item.optionId));
+    return (
+      answer.ranked.length === optionIds.length &&
+      optionIds.every((id) => rankedIds.has(id))
+    );
+  }
+
+  return (
+    answer.kind === 'mcq' &&
+    Number.isFinite(answer.value) &&
+    answer.value >= 0
+  );
+}
+
 /* ------------------------------------
    Helpers: normalize & migrations
    ------------------------------------ */
@@ -405,9 +426,24 @@ export default function TestPage() {
   }
 
   const progress = ((currentQuestion + 1) / testData.questions.length) * 100;
-  const answeredQuestions = Object.keys(answers).length;
-  const currentQ = testData.questions[currentQuestion];
   const isKolb = testData.surveyId === '9423E14'; // your indicator
+  const answeredQuestions = testData.questions.filter((q) =>
+    isQuestionAnswered(q, answers[q.questionId])
+  ).length;
+  const currentQ = testData.questions[currentQuestion];
+  const currentAnswered = isQuestionAnswered(currentQ, answers[currentQ.questionId]);
+
+  const goToNextQuestion = () => {
+    if (!currentAnswered) {
+      toast.error('Please answer this question before moving on.');
+      return;
+    }
+    if (currentQuestion < testData.questions.length - 1) {
+      setCurrentQuestion((p) => (p as number) + 1);
+    } else {
+      setIsComplete(true);
+    }
+  };
 
   // Completion screen
   if (isComplete) {
@@ -432,7 +468,7 @@ export default function TestPage() {
                 <Button variant="outline" disabled={submitting} onClick={() => { setSubmitError(null); setIsComplete(false); }} className="flex-1 border-[#6B86B4] text-[#6B86B4] hover:bg-[#6B86B4] hover:text-white">
                   <ArrowLeft className="h-4 w-4 mr-2" /> Review Answers
                 </Button>
-                <Button onClick={handleSubmit} className="flex-1 bg-[#2E58A6] hover:bg-[#032B61] text-white" disabled={submitting || (isKolb ? false : answeredQuestions < testData.questions.length)}>
+                <Button onClick={handleSubmit} className="flex-1 bg-[#2E58A6] hover:bg-[#032B61] text-white" disabled={submitting || answeredQuestions < testData.questions.length}>
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Submitting...
@@ -444,7 +480,7 @@ export default function TestPage() {
                   )}
                 </Button>
               </div>
-              {!isKolb && answeredQuestions < testData.questions.length && (
+              {answeredQuestions < testData.questions.length && (
                 <p className="text-xs text-red-500 mt-2">
                   Please answer all questions before submitting
                 </p>
@@ -487,7 +523,7 @@ export default function TestPage() {
             </Button>
 
             <div className="flex gap-2">
-              <Button onClick={() => currentQuestion < testData.questions.length - 1 ? setCurrentQuestion((p) => (p as number) + 1) : setIsComplete(true)} className="bg-[#2E58A6] hover:bg-[#032B61] text-white">
+              <Button onClick={goToNextQuestion} disabled={!currentAnswered} className="bg-[#2E58A6] hover:bg-[#032B61] text-white disabled:opacity-50">
                 {currentQuestion === testData.questions.length - 1 ? 'Finish' : 'Next'} <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             </div>
@@ -557,7 +593,7 @@ export default function TestPage() {
                   </Button>
 
                   <div className="flex gap-2">
-                    <Button onClick={() => currentQuestion < testData.questions.length - 1 ? setCurrentQuestion((p) => (p as number) + 1) : setIsComplete(true)} className="bg-[#2E58A6] hover:bg-[#032B61] text-white">
+                    <Button onClick={goToNextQuestion} disabled={!currentAnswered} className="bg-[#2E58A6] hover:bg-[#032B61] text-white disabled:opacity-50">
                       {currentQuestion === testData.questions.length - 1 ? 'Finish' : 'Next'} <ArrowRight className="h-4 w-4 ml-2" />
                     </Button>
                   </div>
