@@ -30,7 +30,10 @@ const ResultSchema = new mongoose.Schema({
     enum: ['pending', 'completed', 'failed', 'not_applicable'],
     default: 'not_applicable',
   },
+  aiStartedAt: { type: Date, default: null },
+  aiCompletedAt: { type: Date, default: null },
   aiAnalysis: { type: mongoose.Schema.Types.Mixed, default: null },
+  endorsedStatementsByTopTrait: { type: mongoose.Schema.Types.Mixed, default: null },
   generatedAt: { type: Date, default: Date.now }
 });
 
