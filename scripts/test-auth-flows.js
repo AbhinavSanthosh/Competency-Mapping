@@ -88,6 +88,13 @@ async function main() {
     await freshCsrf();
     check('csrf token issued', Boolean(csrfToken && csrfCookie));
 
+    // 0) check-email for unknown address
+    const checkUnknown = await post('/auth/check-email', { email: emailA });
+    check(
+      'check-email reports unknown email',
+      checkUnknown.res.status === 200 && checkUnknown.data.Status === true && checkUnknown.data.Exists === false
+    );
+
     // 1) new signup
     const signup = await post('/auth/signup', {
       fullName: 'Auth Test A',
@@ -106,7 +113,15 @@ async function main() {
     const setEmail = await OutboundEmail.findOne({ to: emailA, kind: /^set_password:/ }).lean();
     check('set-password email queued', Boolean(setEmail));
 
-    // 2) duplicate email
+    // 2) check-email for registered address
+    await freshCsrf();
+    const checkKnown = await post('/auth/check-email', { email: emailA });
+    check(
+      'check-email reports registered email',
+      checkKnown.res.status === 200 && checkKnown.data.Status === true && checkKnown.data.Exists === true
+    );
+
+    // 3) duplicate email
     await freshCsrf();
     const dup = await post('/auth/signup', {
       fullName: 'Auth Test A',

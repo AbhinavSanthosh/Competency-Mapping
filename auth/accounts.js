@@ -213,6 +213,28 @@ router.post(
   }
 );
 
+router.post(
+  '/check-email',
+  ipLimiter,
+  emailLimiter(10),
+  requireSameOrigin,
+  requireCsrf,
+  async (req, res) => {
+    try {
+      const email = normalizeEmail(req.body && req.body.email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ Status: false, Msg: 'Enter a valid email address.' });
+      }
+
+      const user = await User.findOne({ email }).select('_id').lean();
+      return res.json({ Status: true, Exists: Boolean(user) });
+    } catch (err) {
+      console.error('Check email error:', err.message || err);
+      return res.status(500).json({ Status: false, Msg: 'Something went wrong. Please try again.' });
+    }
+  }
+);
+
 const loginSchema = Joi.object({
   email: Joi.string().trim().lowercase().email({ tlds: false }).required(),
   password: Joi.string().min(1).max(200).required(),
