@@ -118,7 +118,7 @@ router.get('/stats', async (req, res) => {
         },
       ]),
       User.find().sort({ createdAt: -1 }).limit(5).select('username email name roles createdAt').lean(),
-      Result.find().sort({ createdAt: -1 }).limit(5).select('attemptId userId surveyId aiStatus createdAt').lean(),
+      Result.find().sort({ generatedAt: -1 }).limit(5).select('attemptId userId surveyId aiStatus generatedAt').lean(),
     ]);
 
     const tokenSummary = aiTokens[0] || { promptTokens: 0, cachedTokens: 0, completionTokens: 0 };
@@ -133,7 +133,13 @@ router.get('/stats', async (req, res) => {
         ai: { calls: aiCalls, ok: aiOk, failed: aiFailed, ...tokenSummary },
       },
       RecentUsers: recentUsers,
-      RecentResults: recentResults,
+      RecentResults: recentResults.map((r) => ({
+        attemptId: String(r.attemptId),
+        userId: r.userId,
+        surveyId: r.surveyId,
+        aiStatus: r.aiStatus,
+        createdAt: r.generatedAt,
+      })),
     });
   } catch (err) {
     console.error('Admin stats error:', err.message || err);
@@ -256,9 +262,9 @@ router.get('/users/:id', async (req, res) => {
       Result.find({
         userId: { $in: [user.username, user.email].filter(Boolean) },
       })
-        .sort({ createdAt: -1 })
+        .sort({ generatedAt: -1 })
         .limit(100)
-        .select('attemptId surveyId aiStatus aiAnalysis.hollandCode overallSummary finalScores traitBreakdown createdAt')
+        .select('attemptId surveyId aiStatus aiAnalysis.hollandCode overallSummary finalScores traitBreakdown generatedAt')
         .lean(),
     ]);
 
@@ -321,7 +327,7 @@ router.get('/users/:id', async (req, res) => {
       overallSummary: r.overallSummary || '',
       finalScores: r.finalScores || {},
       traitBreakdown: r.traitBreakdown || [],
-      createdAt: r.createdAt,
+      createdAt: r.generatedAt || null,
     }));
 
     return res.json({
@@ -358,8 +364,6 @@ router.get('/results', async (req, res) => {
     const search = (req.query.search || '').toString().trim();
     const aiStatus = (req.query.aiStatus || '').toString().trim();
     const surveyId = (req.query.surveyId || '').toString().trim();
-    const allowedSort = ['createdAt', 'generatedAt'];
-    const sortBy = allowedSort.includes(req.query.sort) ? req.query.sort : 'createdAt';
     const dir = req.query.dir === 'asc' ? 'asc' : 'desc';
 
     const filter = {};
@@ -377,12 +381,12 @@ router.get('/results', async (req, res) => {
     const [total, results] = await Promise.all([
       Result.countDocuments(filter),
       Result.find(filter)
-        .sort(sortObject(sortBy, dir))
+        .sort(sortObject('generatedAt', dir))
         .skip(skip)
         .limit(limit)
         // Keep the list payload light — skip aiAnalysis/advanced and only pull
         // the nested Holland code we actually display.
-        .select('attemptId userId user_id surveyId aiStatus aiAnalysis.hollandCode overallSummary createdAt')
+        .select('attemptId userId user_id surveyId aiStatus aiAnalysis.hollandCode overallSummary generatedAt')
         .lean(),
     ]);
 
@@ -424,7 +428,7 @@ router.get('/results', async (req, res) => {
         aiStatus: r.aiStatus,
         hollandCode: r.aiAnalysis && r.aiAnalysis.hollandCode ? r.aiAnalysis.hollandCode : null,
         overallSummary: r.overallSummary || '',
-        createdAt: r.createdAt,
+        createdAt: r.generatedAt || null,
       };
     });
 
@@ -477,8 +481,8 @@ router.get('/results/:attemptId', async (req, res) => {
         traitBreakdown: result.traitBreakdown || [],
         advanced: result.advanced || {},
         aiAnalysis: result.aiAnalysis || null,
-        createdAt: result.createdAt,
-        generatedAt: result.generatedAt,
+        createdAt: result.generatedAt || null,
+        generatedAt: result.generatedAt || null,
       },
     });
   } catch (err) {
