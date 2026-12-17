@@ -212,7 +212,7 @@ export default function ReportsPage() {
                   <span className="font-semibold text-[#C6902A]">Consistency</span>
                 </div>
                 <p className="text-sm text-[#C6902A]">
-                  You've maintained steady improvement across all areas, with particular strength in focus and problem-solving.
+                  You&apos;ve maintained steady improvement across all areas, with particular strength in focus and problem-solving.
                 </p>
               </div>
               <div className="p-4 bg-[#2E58A6]/5 border border-[#2E58A6]/20 rounded-lg">
