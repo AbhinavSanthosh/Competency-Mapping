@@ -160,28 +160,10 @@ async function sendEmail(message) {
   if (sesConfigured()) {
     return sendViaSes(message);
   }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('No email transport configured (set SMTP_* or SES_* environment variables)');
+  }
   return writeToOutbox(message);
-}
-
-function serializeAttachment(attachment) {
-  if (!attachment || !attachment.content) return null;
-  const content = Buffer.isBuffer(attachment.content)
-    ? attachment.content
-    : Buffer.from(attachment.content, 'base64');
-  return {
-    filename: attachment.filename,
-    contentType: attachment.contentType,
-    contentBase64: content.toString('base64'),
-  };
-}
-
-function deserializeAttachment(stored) {
-  if (!stored || !stored.contentBase64) return null;
-  return {
-    filename: stored.filename,
-    contentType: stored.contentType,
-    content: Buffer.from(stored.contentBase64, 'base64'),
-  };
 }
 
 async function deliver(record, message) {
@@ -205,22 +187,18 @@ async function sendMailLogged({ to, subject, html, text, kind, attachment, paylo
   // Make email delivery idempotent per `kind`: report emails are (auto)sent
   // from the worker and can also be triggered manually, and BullMQ retries
   // call this again after transient failures. Reuse an existing record
-  // instead of creating a duplicate.
+  // instead of creating a duplicate; retries use the freshly-supplied message
+  // because bodies, live links and attachments are never persisted.
   const existing = await OutboundEmail.findOne({ kind }).lean();
   if (existing) {
     if (existing.status === 'sent') return existing;
-    const stored = existing.payload || {};
-    const message = {
-      to: existing.to,
-      subject: existing.subject,
-      html: stored.html || '',
-      text: stored.text || '',
-      attachment: deserializeAttachment(stored.attachment),
-    };
     const record = await OutboundEmail.findById(existing._id);
+    const message = { to: existing.to, subject: existing.subject, html, text, attachment };
     return record ? deliver(record, message) : existing;
   }
 
+  // Never persist email bodies, live links or attachments: they contain
+  // single-use tokens and report PDFs. Keep only non-sensitive metadata.
   const record = await OutboundEmail.create({
     to,
     subject,
@@ -228,24 +206,19 @@ async function sendMailLogged({ to, subject, html, text, kind, attachment, paylo
     status: 'pending',
     payload: {
       ...payload,
-      html,
-      text,
-      attachment: serializeAttachment(attachment),
+      attachment: attachment
+        ? {
+            filename: attachment.filename,
+            contentType: attachment.contentType,
+            bytes: Buffer.isBuffer(attachment.content)
+              ? attachment.content.length
+              : Buffer.byteLength(String(attachment.content || ''), 'base64'),
+          }
+        : null,
     },
   });
 
   const message = { to, subject, html, text, attachment };
-  return deliver(record, message);
-}
-
-async function retryOutbound(id) {
-  const record = await OutboundEmail.findById(id);
-  if (!record) return null;
-  if (record.status === 'sent') return record;
-  const attachment = deserializeAttachment(record.payload && record.payload.attachment);
-  const html = (record.payload && record.payload.html) || '';
-  const text = (record.payload && record.payload.text) || '';
-  const message = { to: record.to, subject: record.subject, html, text, attachment };
   return deliver(record, message);
 }
 
@@ -257,7 +230,6 @@ async function hasSentKind(kind) {
 module.exports = {
   sendEmail,
   sendMailLogged,
-  retryOutbound,
   hasSentKind,
   sesConfigured,
   smtpConfigured,

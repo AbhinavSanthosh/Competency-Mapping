@@ -25,6 +25,9 @@ const userSchema = new mongoose.Schema(
 
     emailVerified: { type: Boolean, default: false },
 
+    // bumped to revoke every previously issued session token
+    tokenVersion: { type: Number, default: 0 },
+
     // security fields
     failedLoginAttempts: { type: Number, default: 0 },
     lockUntil: { type: Date, default: null },

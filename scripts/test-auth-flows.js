@@ -31,6 +31,21 @@ function parseSetCookie(headers) {
   return '';
 }
 
+function captureSessionCookie(headers) {
+  const list = typeof headers.getSetCookie === 'function'
+    ? headers.getSetCookie()
+    : [headers.get('set-cookie')].filter(Boolean);
+  for (const item of list) {
+    const match = /^cmp_session=([^;]*)/.exec(item || '');
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function cookieHeader(session) {
+  return session ? `cmp_csrf=${csrfCookie}; cmp_session=${session}` : `cmp_csrf=${csrfCookie}`;
+}
+
 async function freshCsrf() {
   const res = await fetch(`${API}/auth/csrf`, { headers: { Origin: ORIGIN } });
   const data = await res.json();
@@ -62,10 +77,11 @@ async function post(path, body, headers = {}) {
   return { res, data };
 }
 
-async function get(path, token) {
-  const res = await fetch(`${API}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+async function get(path, token, cookie) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (cookie) headers.Cookie = cookie;
+  const res = await fetch(`${API}${path}`, { headers });
   let data = null;
   try {
     data = await res.json();
@@ -89,13 +105,16 @@ async function main() {
     check('csrf token issued', Boolean(csrfToken && csrfCookie));
 
     // 0) check-email for unknown address
-    const checkUnknown = await post('/auth/check-email', { email: emailA });
+    const chkUnknown = await post('/auth/check-email', { email: emailA });
     check(
       'check-email reports unknown email',
-      checkUnknown.res.status === 200 && checkUnknown.data.Status === true && checkUnknown.data.Exists === false
+      chkUnknown.res.status === 200 &&
+        chkUnknown.data.Status === true &&
+        chkUnknown.data.Exists === false
     );
 
-    // 1) new signup
+    // 1) new signup: new accounts get a session cookie immediately, but the
+    // response body is byte-identical for new and existing addresses.
     const signup = await post('/auth/signup', {
       fullName: 'Auth Test A',
       email: emailA,
@@ -103,10 +122,16 @@ async function main() {
       className: '12',
       consent: true,
     });
-    const tokenA = signup.data && signup.data.Token;
-    const userA = signup.data && signup.data.User;
+    const sessionA = captureSessionCookie(signup.res.headers);
+    check(
+      'new signup returns generic 200 + session cookie',
+      signup.res.status === 200 && Boolean(sessionA) && !signup.data.Token && !signup.data.Existing,
+      `status=${signup.res.status}`
+    );
+
+    const meA = await get('/auth/me', null, cookieHeader(sessionA));
+    const userA = meA.data && meA.data.User;
     if (userA && userA.id) createdIds.push(userA.id);
-    check('new signup returns 201 + session', signup.res.status === 201 && Boolean(tokenA), `status=${signup.res.status}`);
     check('new signup has no password', userA && userA.hasPassword === false);
     check('new signup not email verified', userA && userA.emailVerified === false);
 
@@ -115,10 +140,12 @@ async function main() {
 
     // 2) check-email for registered address
     await freshCsrf();
-    const checkKnown = await post('/auth/check-email', { email: emailA });
+    const chkKnown = await post('/auth/check-email', { email: emailA });
     check(
       'check-email reports registered email',
-      checkKnown.res.status === 200 && checkKnown.data.Status === true && checkKnown.data.Exists === true
+      chkKnown.res.status === 200 &&
+        chkKnown.data.Status === true &&
+        chkKnown.data.Exists === true
     );
 
     // 3) duplicate email
@@ -130,14 +157,16 @@ async function main() {
       className: '12',
       consent: true,
     });
-    check('duplicate signup is generic + no session', dup.res.status === 200 && !dup.data.Token && dup.data.Existing === true);
+    check(
+      'duplicate signup is generic + no session',
+      dup.res.status === 200 && !dup.data.Token && !dup.data.Existing && !captureSessionCookie(dup.res.headers)
+    );
 
     const loginEmail = await OutboundEmail.findOne({ to: emailA, kind: /^login_link:/ }).lean();
     check('duplicate signup sends login link', Boolean(loginEmail));
 
     // 3) magic link consume + reuse
-    const magicRaw = loginEmail && loginEmail.payload && loginEmail.payload.link;
-    const magicToken = magicRaw ? new URL(magicRaw).searchParams.get('token') : null;
+    const magicToken = await createToken(userA.id, 'login');
     await freshCsrf();
     const consume = await post('/auth/consume-link', { token: magicToken });
     check('magic link logs in', consume.res.status === 200 && Boolean(consume.data.Token));
@@ -197,9 +226,16 @@ async function main() {
       className: '11',
       consent: true,
     });
-    const tokenB = signupB.data && signupB.data.Token;
-    if (signupB.data && signupB.data.User) createdIds.push(signupB.data.User.id);
-    check('second user signs up', signupB.res.status === 201 && Boolean(tokenB));
+    const sessionB = captureSessionCookie(signupB.res.headers);
+    const meB = await get('/auth/me', null, cookieHeader(sessionB));
+    const userB = meB.data && meB.data.User;
+    if (userB && userB.id) createdIds.push(userB.id);
+    check('second user signs up with a session', signupB.res.status === 200 && Boolean(sessionB));
+
+    await freshCsrf();
+    const tokenBRaw = await createToken(userB.id, 'login');
+    const loginB = await post('/auth/consume-link', { token: tokenBRaw });
+    const tokenB = loginB.data && loginB.data.Token;
 
     // 8) attempts + ownership
     const test = await Test.findOne({}).lean();

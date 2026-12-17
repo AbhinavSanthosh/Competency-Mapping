@@ -226,9 +226,13 @@ function drawScoreCard(doc, report, startY) {
 
   const cx = PAGE_MARGIN + 62;
   const cy = y + cardH / 2;
-  const pct = clampPercent(report.percent);
+  const hasPercent =
+    report.percent !== null &&
+    report.percent !== undefined &&
+    Number.isFinite(Number(report.percent));
+  const pct = hasPercent ? clampPercent(report.percent) : 0;
   doc.save().lineWidth(7).strokeColor(TRACK).circle(cx, cy, ringRadius).stroke().restore();
-  if (pct > 0) {
+  if (hasPercent && pct > 0) {
     doc.save();
     doc
       .lineWidth(7)
@@ -239,14 +243,14 @@ function drawScoreCard(doc, report, startY) {
     doc.restore();
   }
 
-  doc
-    .fillColor(NAVY)
-    .font('Helvetica-Bold')
-    .fontSize(19)
-    .text(`${pct}%`, cx - 44, cy - 16, { width: 88, align: 'center' });
   const scoreText = report.maxScore
     ? `${Math.round(Number(report.score) || 0)} / ${Math.round(Number(report.maxScore) || 0)}`
     : String(Number(report.score) || 0);
+  doc
+    .fillColor(NAVY)
+    .font('Helvetica-Bold')
+    .fontSize(hasPercent ? 19 : 14)
+    .text(hasPercent ? `${pct}%` : scoreText, cx - 44, cy - 16, { width: 88, align: 'center' });
   doc
     .fillColor(MUTED)
     .font('Helvetica')
@@ -310,7 +314,14 @@ function drawTraitBreakdown(doc, report, startY) {
   let y = drawSectionHeader(doc, report, startY, 'What your scores show', 'SECTION SNAPSHOT');
   for (const trait of traits) {
     y = ensureSpace(doc, y, 38, report);
-    const pct = clampPercent(trait.percent);
+    const hasPercent =
+      trait.percent !== null &&
+      trait.percent !== undefined &&
+      Number.isFinite(Number(trait.percent));
+    const pct = hasPercent ? clampPercent(trait.percent) : 0;
+    const traitScore = trait.maxScore
+      ? `${Math.round(Number(trait.score) || 0)} / ${Math.round(Number(trait.maxScore) || 0)}`
+      : String(Math.round(Number(trait.score) || 0));
     doc
       .fillColor(INK)
       .font('Helvetica-Bold')
@@ -323,7 +334,7 @@ function drawTraitBreakdown(doc, report, startY) {
       .fillColor(BRAND)
       .font('Helvetica-Bold')
       .fontSize(9.5)
-      .text(`${pct}%`, PAGE_MARGIN + CONTENT_WIDTH - 56, y, {
+      .text(hasPercent ? `${pct}%` : traitScore, PAGE_MARGIN + CONTENT_WIDTH - 56, y, {
         width: 56,
         align: 'right',
         lineBreak: false,
@@ -331,18 +342,20 @@ function drawTraitBreakdown(doc, report, startY) {
 
     const barY = y + 16;
     const barH = 7;
-    doc
-      .save()
-      .roundedRect(PAGE_MARGIN, barY, CONTENT_WIDTH, barH, 3.5)
-      .fill(TRACK)
-      .restore();
-    if (pct > 0) {
-      const filledW = Math.max(3.5, (CONTENT_WIDTH * pct) / 100);
+    if (hasPercent) {
       doc
         .save()
-        .roundedRect(PAGE_MARGIN, barY, filledW, barH, Math.min(3.5, filledW / 2))
-        .fill(BRAND)
+        .roundedRect(PAGE_MARGIN, barY, CONTENT_WIDTH, barH, 3.5)
+        .fill(TRACK)
         .restore();
+      if (pct > 0) {
+        const filledW = Math.max(3.5, (CONTENT_WIDTH * pct) / 100);
+        doc
+          .save()
+          .roundedRect(PAGE_MARGIN, barY, filledW, barH, Math.min(3.5, filledW / 2))
+          .fill(BRAND)
+          .restore();
+      }
     }
     y = barY + barH + 12;
   }
