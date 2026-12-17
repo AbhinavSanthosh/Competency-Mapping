@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { getToken, getMe, logout } from '@/lib/auth/client';
+import { CapsIcon } from '@/components/brand/CapsBrand';
 import {
   Users,
   FileText,
@@ -359,9 +360,12 @@ function TopBar({ tab, onChange }: { tab: TabKey; onChange: (t: TabKey) => void 
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <div className="min-w-0">
-          <h1 className="text-sm font-semibold tracking-tight text-slate-900">Admin</h1>
-          <p className="text-xs text-slate-500">CAPS Kengeri · Users, results &amp; usage</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <CapsIcon className="h-8 w-8 shrink-0" priority />
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold tracking-tight text-slate-900">CAPS Admin</h1>
+            <p className="truncate text-xs text-slate-500">Kengeri · Users, results &amp; usage</p>
+          </div>
         </div>
         <ToolButton
           onClick={async () => {
