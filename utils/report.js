@@ -5,6 +5,7 @@ const {
   deriveProfileMetadata,
   selectStrengthsAndWeaknesses,
 } = require('./riasecProfile');
+const { formatHollandCode } = require('./holland');
 
 function toNumber(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -110,7 +111,7 @@ function scoreLine(report) {
   if (!report.traits.length) return 'Your report is ready.';
   const top = report.traits[0];
   const scorePart = report.maxScore ? `${report.score}/${report.maxScore}` : String(report.score);
-  const codePart = report.hollandCode ? ` · Holland Code ${report.hollandCode}` : '';
+  const codePart = report.hollandCode ? ` · Holland Code ${formatHollandCode(report.hollandCode)}` : '';
   return `Overall score ${scorePart} (${report.percent}%)${codePart} · Top result: ${top.trait} (${top.percent}%)`;
 }
 

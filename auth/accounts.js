@@ -241,6 +241,7 @@ router.post(
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return res.status(400).json({ Status: false, Msg: 'Enter a valid email address.' });
       }
+
       const user = await User.findOne({ email }).select('_id').lean();
       return res.json({ Status: true, Exists: Boolean(user) });
     } catch (err) {

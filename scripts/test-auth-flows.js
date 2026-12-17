@@ -104,11 +104,17 @@ async function main() {
     await freshCsrf();
     check('csrf token issued', Boolean(csrfToken && csrfCookie));
 
+    // 0) check-email for unknown address
+    const chkUnknown = await post('/auth/check-email', { email: emailA });
+    check(
+      'check-email reports unknown email',
+      chkUnknown.res.status === 200 &&
+        chkUnknown.data.Status === true &&
+        chkUnknown.data.Exists === false
+    );
+
     // 1) new signup: new accounts get a session cookie immediately, but the
     // response body is byte-identical for new and existing addresses.
-    const chkUnknown = await post('/auth/check-email', { email: emailA });
-    check('check-email reports unknown address', chkUnknown.res.status === 200 && chkUnknown.data.Exists === false);
-
     const signup = await post('/auth/signup', {
       fullName: 'Auth Test A',
       email: emailA,
@@ -132,10 +138,17 @@ async function main() {
     const setEmail = await OutboundEmail.findOne({ to: emailA, kind: /^set_password:/ }).lean();
     check('set-password email queued', Boolean(setEmail));
 
+    // 2) check-email for registered address
+    await freshCsrf();
     const chkKnown = await post('/auth/check-email', { email: emailA });
-    check('check-email reports registered address', chkKnown.res.status === 200 && chkKnown.data.Exists === true);
+    check(
+      'check-email reports registered email',
+      chkKnown.res.status === 200 &&
+        chkKnown.data.Status === true &&
+        chkKnown.data.Exists === true
+    );
 
-    // 2) duplicate email
+    // 3) duplicate email
     await freshCsrf();
     const dup = await post('/auth/signup', {
       fullName: 'Auth Test A',
