@@ -12,13 +12,15 @@ function toNumber(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function resolveTraitMax(result, trait, score) {
+function resolveTraitMax(result, trait, score, explicitMax) {
+  const directMax = toNumber(explicitMax);
+  if (directMax !== null && directMax > 0) return directMax;
   const maxPerTrait = result?.advanced?.maxPerTrait;
   if (maxPerTrait && typeof maxPerTrait === 'object') {
     const configuredMax = toNumber(maxPerTrait[trait]);
     if (configuredMax !== null && configuredMax > 0) return configuredMax;
   }
-  // Backward-compatible fallback for legacy documents without maxPerTrait.
+  // Backward-compatible fallback for legacy documents without a stored max.
   return Math.max(100, Number.isFinite(score) ? score : 0);
 }
 
@@ -29,10 +31,11 @@ function scoreTraits(result) {
       trait: item.trait || 'Score',
       description: item.description || '',
       score: toNumber(item.score),
+      maxScore: toNumber(item.max),
     }))
     .filter((item) => item.score !== null)
     .map((item) => {
-      const maxScore = resolveTraitMax(result, item.trait, item.score);
+      const maxScore = resolveTraitMax(result, item.trait, item.score, item.maxScore);
       return {
         ...item,
         maxScore,
@@ -43,13 +46,32 @@ function scoreTraits(result) {
   return sortTraitsByPercent(traits);
 }
 
+function maxScoreOf(result, test) {
+  const candidates = [
+    result.maxScore,
+    result.totalPossible,
+    result.max,
+    result.advanced && result.advanced.maxScore,
+    test && test.maxScore,
+    test && test.totalPossible,
+  ];
+  for (const candidate of candidates) {
+    const value = toNumber(candidate);
+    if (value !== null && value > 0) return value;
+  }
+  return null;
+}
+
 function buildReport({ result, test, user, attemptId }) {
   const traits = scoreTraits(result);
   const rawScoreTotal = traits.reduce((sum, item) => sum + item.score, 0);
   const rawMaxTotal = traits.reduce((sum, item) => sum + item.maxScore, 0);
   const score = Math.round(rawScoreTotal);
-  const maxScore = Math.round(rawMaxTotal * 100) / 100;
-  const percent = rawMaxTotal > 0 ? clampPercent((rawScoreTotal / rawMaxTotal) * 100) : 0;
+  const explicitMax = maxScoreOf(result, test);
+  const maxScore = explicitMax || (rawMaxTotal > 0 ? Math.round(rawMaxTotal * 100) / 100 : null);
+  const percent = maxScore
+    ? clampPercent(((explicitMax ? score : rawScoreTotal) / maxScore) * 100)
+    : 0;
 
   const { hollandCode, hasTieAtCutoff, isFlatProfile } = deriveProfileMetadata(traits);
   const { strengths, weaknesses } = selectStrengthsAndWeaknesses(traits);

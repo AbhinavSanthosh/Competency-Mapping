@@ -89,16 +89,20 @@ function drawTraits(doc, report, startY) {
       y = PAGE_MARGIN;
     }
     doc.fillColor(INK).font('Helvetica').fontSize(11).text(trait.trait, PAGE_MARGIN, y, { width: 130 });
-    doc.fillColor(TRACK).roundedRect(PAGE_MARGIN + 140, y + 1, barWidth, 8, 4).fill();
-    const filled = Math.max(0, (barWidth * trait.percent) / 100);
-    if (filled > 0) {
-      doc.fillColor(BRAND).roundedRect(PAGE_MARGIN + 140, y + 1, Math.max(3, filled), 8, 4).fill();
+    const hasPercent = trait.percent !== null && trait.percent !== undefined;
+    if (hasPercent) {
+      doc.fillColor(TRACK).roundedRect(PAGE_MARGIN + 140, y + 1, barWidth, 8, 4).fill();
+      const filled = Math.max(0, (barWidth * trait.percent) / 100);
+      if (filled > 0) {
+        doc.fillColor(BRAND).roundedRect(PAGE_MARGIN + 140, y + 1, Math.max(3, filled), 8, 4).fill();
+      }
     }
     const traitScore = trait.maxScore ? `${trait.score}/${trait.maxScore}` : String(trait.score);
+    const traitLabel = hasPercent ? `${trait.percent}% (${traitScore})` : traitScore;
     doc
       .fillColor(MUTED)
       .fontSize(9)
-      .text(`${trait.percent}% (${traitScore})`, PAGE_MARGIN + 140 + barWidth + 8, y - 1, {
+      .text(traitLabel, PAGE_MARGIN + 140 + barWidth + 8, y - 1, {
         width: 90,
       });
     y += 26;

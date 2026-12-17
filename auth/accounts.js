@@ -11,6 +11,7 @@ const {
   setSessionCookie,
   clearSessionCookie,
   resolveUser,
+  revokeSessions,
   publicUser,
 } = require('../utils/session');
 const { issueCsrf, requireCsrf, requireSameOrigin } = require('../utils/csrf');
@@ -27,6 +28,9 @@ router.use(cookieParser());
 
 const GENERIC_LINK_MSG =
   "If this email is registered, we've sent you a link to log in.";
+
+// Minimum gap between set-password emails for the same account.
+const PASSWORD_LINK_COOLDOWN_MS = 10 * 60 * 1000;
 
 function appBaseUrl() {
   return (process.env.APP_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
@@ -88,12 +92,22 @@ async function safeSend(build) {
   }
 }
 
-async function passwordLinkAlreadySent(userId) {
+async function passwordLinkSentRecently(userId) {
   const sent = await OutboundEmail.findOne({
     kind: new RegExp(`^set_password:${String(userId)}:`),
-    status: { $in: ['sent', 'pending'] },
-  }).lean();
-  return Boolean(sent);
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  if (!sent) return false;
+  return Date.now() - new Date(sent.createdAt).getTime() < PASSWORD_LINK_COOLDOWN_MS;
+}
+
+async function invalidatePasswordTokens(userId) {
+  const PasswordToken = require('../models/PasswordToken');
+  await PasswordToken.updateMany(
+    { userId, purpose: 'set_password', usedAt: null },
+    { $set: { usedAt: new Date() } }
+  );
 }
 
 async function sendPasswordEmail(user, rawToken) {
@@ -105,7 +119,6 @@ async function sendPasswordEmail(user, rawToken) {
     kind: `set_password:${user._id}:${Date.now()}`,
     html: email.html,
     text: email.text,
-    payload: { link },
   });
 }
 
@@ -118,7 +131,6 @@ async function sendLoginEmail(user, rawToken) {
     kind: `login_link:${user._id}:${Date.now()}`,
     html: email.html,
     text: email.text,
-    payload: { link },
   });
 }
 
@@ -131,7 +143,6 @@ async function sendForgotEmail(user, rawToken) {
     kind: `forgot:${user._id}:${Date.now()}`,
     html: email.html,
     text: email.text,
-    payload: { link },
   });
 }
 
@@ -171,7 +182,7 @@ router.post(
       if (existing) {
         const raw = await createToken(existing._id, 'login');
         await safeSend(() => sendLoginEmail(existing, raw));
-        return res.json({ Status: true, Msg: GENERIC_LINK_MSG, Existing: true });
+        return res.json({ Status: true, Msg: GENERIC_LINK_MSG });
       }
 
       let user;
@@ -193,21 +204,47 @@ router.post(
             const raw = await createToken(found._id, 'login');
             await safeSend(() => sendLoginEmail(found, raw));
           }
-          return res.json({ Status: true, Msg: GENERIC_LINK_MSG, Existing: true });
+          return res.json({ Status: true, Msg: GENERIC_LINK_MSG });
         }
         throw err;
       }
 
-      if (!(await passwordLinkAlreadySent(user._id))) {
+      if (!(await passwordLinkSentRecently(user._id))) {
         const raw = await createToken(user._id, 'set_password');
         await safeSend(() => sendPasswordEmail(user, raw));
       }
 
       const payload = sessionResponse(user);
       setSessionCookie(res, payload.Token);
-      return res.status(201).json({ ...payload, Msg: 'Account created' });
+      // Same body for new and existing addresses so the endpoint does not
+      // reveal which emails are registered.
+      return res.json({ Status: true, Msg: GENERIC_LINK_MSG });
     } catch (err) {
       console.error('Signup error:', err.message || err);
+      return res.status(500).json({ Status: false, Msg: 'Something went wrong. Please try again.' });
+    }
+  }
+);
+
+// Lets the signup form tell the user to log in instead of registering again.
+// Note: this intentionally exposes whether an address is registered, at the
+// same rate limit as other email-keyed endpoints.
+router.post(
+  '/check-email',
+  ipLimiter,
+  emailLimiter(10),
+  requireSameOrigin,
+  requireCsrf,
+  async (req, res) => {
+    try {
+      const email = normalizeEmail(req.body && req.body.email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ Status: false, Msg: 'Enter a valid email address.' });
+      }
+      const user = await User.findOne({ email }).select('_id').lean();
+      return res.json({ Status: true, Exists: Boolean(user) });
+    } catch (err) {
+      console.error('Check email error:', err.message || err);
       return res.status(500).json({ Status: false, Msg: 'Something went wrong. Please try again.' });
     }
   }
@@ -221,6 +258,7 @@ const loginSchema = Joi.object({
 router.post(
   '/login-email',
   sensitiveIpLimiter,
+  emailLimiter(10),
   requireSameOrigin,
   requireCsrf,
   async (req, res) => {
@@ -304,13 +342,15 @@ router.post(
   requireCsrf,
   async (req, res) => {
     try {
-      if (!(await resolveUser(req))) {
+      const user = await resolveUser(req);
+      if (!user) {
         return res.status(401).json({ Status: false, Msg: 'Unauthorized' });
       }
-      const user = await resolveUser(req);
-      if (await passwordLinkAlreadySent(user._id)) {
+      if (await passwordLinkSentRecently(user._id)) {
+        // Respect the cooldown but keep the response generic.
         return res.json({ Status: true, Msg: 'If your email is registered, we sent you a link.' });
       }
+      await invalidatePasswordTokens(user._id);
       const raw = await createToken(user._id, 'set_password');
       await sendPasswordEmail(user, raw);
       return res.json({ Status: true, Msg: 'If your email is registered, we sent you a link.' });
@@ -367,7 +407,11 @@ router.post(
       user.emailVerified = true;
       await user.save();
 
-      const payload = sessionResponse(user);
+      // Setting a password proves mailbox ownership. Revoke every session
+      // issued before verification (e.g. whoever signed up with this email).
+      const verifiedUser = await revokeSessions(user);
+
+      const payload = sessionResponse(verifiedUser || user);
       setSessionCookie(res, payload.Token);
       return res.json(payload);
     } catch (err) {
@@ -401,12 +445,15 @@ router.post(
         return res.status(400).json({ Status: false, Code: 'INVALID_TOKEN', Msg: 'This link is invalid or has expired.' });
       }
 
+      let sessionUser = user;
       if (!user.emailVerified) {
         user.emailVerified = true;
         await user.save();
+        // Claiming the address revokes sessions issued before verification.
+        sessionUser = (await revokeSessions(user)) || user;
       }
 
-      const payload = sessionResponse(user);
+      const payload = sessionResponse(sessionUser);
       setSessionCookie(res, payload.Token);
       return res.json(payload);
     } catch (err) {
@@ -427,6 +474,12 @@ router.get('/me', async (req, res) => {
 });
 
 router.post('/logout', requireSameOrigin, async (req, res) => {
+  try {
+    const user = await resolveUser(req);
+    if (user) await revokeSessions(user);
+  } catch (err) {
+    console.error('Logout revoke error:', err.message || err);
+  }
   clearSessionCookie(res);
   return res.json({ Status: true });
 });

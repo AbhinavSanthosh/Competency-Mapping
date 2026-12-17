@@ -152,6 +152,12 @@ router.post("/login", async (req, res) => {
             return res.status(401).json({ Status: false, Msg: "Invalid credentials" });
         }
 
+        // Passwordless accounts have no hash; treat like a failed login.
+        if (!user.passwordHash) {
+            t_total();
+            return res.status(401).json({ Status: false, Msg: "Invalid credentials" });
+        }
+
         // PASSWORD CHECK (worker thread)
         const t_pw = startTimer("login_comparePassword");
         const ok = await verifyPassword(username, password, user.passwordHash);
@@ -356,6 +362,7 @@ router.post("/reset", async (req, res) => {
         user.passwordHash = hash;
         user.resetOtp = null;
         user.resetOtpExpiresAt = null;
+        user.tokenVersion = (Number(user.tokenVersion) || 0) + 1;
         await user.save();
 
         t_total();
