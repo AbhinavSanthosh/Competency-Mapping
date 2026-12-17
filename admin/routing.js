@@ -258,6 +258,7 @@ router.get('/users/:id', async (req, res) => {
       })
         .sort({ createdAt: -1 })
         .limit(100)
+        .select('attemptId surveyId aiStatus aiAnalysis.hollandCode overallSummary finalScores traitBreakdown createdAt')
         .lean(),
     ]);
 
@@ -375,7 +376,14 @@ router.get('/results', async (req, res) => {
 
     const [total, results] = await Promise.all([
       Result.countDocuments(filter),
-      Result.find(filter).sort(sortObject(sortBy, dir)).skip(skip).limit(limit).lean(),
+      Result.find(filter)
+        .sort(sortObject(sortBy, dir))
+        .skip(skip)
+        .limit(limit)
+        // Keep the list payload light — skip aiAnalysis/advanced and only pull
+        // the nested Holland code we actually display.
+        .select('attemptId userId user_id surveyId aiStatus aiAnalysis.hollandCode overallSummary createdAt')
+        .lean(),
     ]);
 
     const userIds = Array.from(new Set(results.map((r) => String(r.userId || '')).filter(Boolean)));
@@ -423,6 +431,58 @@ router.get('/results', async (req, res) => {
     return res.json({ Status: true, total, page, limit, Results: data });
   } catch (err) {
     console.error('Admin results error:', err.message || err);
+    return res.status(500).json({ Status: false, Msg: err.message || 'Server error' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Result detail (full report for one attempt)
+// ---------------------------------------------------------------------------
+router.get('/results/:attemptId', async (req, res) => {
+  try {
+    const { attemptId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(attemptId)) {
+      return res.status(404).json({ Status: false, Msg: 'Result not found' });
+    }
+
+    const result = await Result.findOne({ attemptId }).lean();
+    if (!result) return res.status(404).json({ Status: false, Msg: 'Result not found' });
+
+    const [test, user] = await Promise.all([
+      Test.findOne({ surveyId: result.surveyId }).select('surveyId name level description').lean(),
+      result.user_id
+        ? User.findById(result.user_id).select('username email name').lean()
+        : User.findOne({
+            $or: [{ username: result.userId }, { email: result.userId }],
+          }).select('username email name').lean(),
+    ]);
+
+    return res.json({
+      Status: true,
+      Result: {
+        attemptId: String(result.attemptId),
+        userId: result.userId,
+        user: user
+          ? { name: user.name, email: user.email, username: user.username }
+          : { name: result.userId, email: result.userId, username: result.userId },
+        test: test
+          ? { surveyId: test.surveyId, name: test.name, level: test.level }
+          : { surveyId: result.surveyId, name: 'Unknown test', level: null },
+        aiStatus: result.aiStatus,
+        aiStartedAt: result.aiStartedAt || null,
+        aiCompletedAt: result.aiCompletedAt || null,
+        overallSummary: result.overallSummary || '',
+        hollandCode: result.aiAnalysis && result.aiAnalysis.hollandCode ? result.aiAnalysis.hollandCode : null,
+        finalScores: result.finalScores || {},
+        traitBreakdown: result.traitBreakdown || [],
+        advanced: result.advanced || {},
+        aiAnalysis: result.aiAnalysis || null,
+        createdAt: result.createdAt,
+        generatedAt: result.generatedAt,
+      },
+    });
+  } catch (err) {
+    console.error('Admin result detail error:', err.message || err);
     return res.status(500).json({ Status: false, Msg: err.message || 'Server error' });
   }
 });
