@@ -14,7 +14,6 @@ import {
   Home,
   LogOut,
   Menu,
-  Settings,
   Users
 } from 'lucide-react';
 import Link from 'next/link';
@@ -34,11 +33,11 @@ const studentNavItems = [
 ];
 
 const adminNavItems = [
-  { name: 'Dashboard', href: '/admin', icon: Home },
-  { name: 'Users', href: '/admin/users', icon: Users },
-  { name: 'Courses', href: '/admin/courses', icon: BookOpen },
-  { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
-  { name: 'Settings', href: '/admin/settings', icon: Settings },
+  { name: 'Overview', href: '/admin', icon: Home },
+  { name: 'Users', href: '/admin?tab=users', icon: Users },
+  { name: 'Results', href: '/admin?tab=results', icon: BarChart3 },
+  { name: 'Emails', href: '/admin?tab=emails', icon: FileText },
+  { name: 'AI Usage', href: '/admin?tab=ai', icon: Brain },
 ];
 
 export function Sidebar({ userRole = 'student' }: SidebarProps) {
