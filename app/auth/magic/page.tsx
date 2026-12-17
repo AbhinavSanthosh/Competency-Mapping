@@ -13,6 +13,18 @@ import { postJson, saveSession } from '@/lib/auth/client';
 
 type State = 'loading' | 'error';
 
+// Module-level guard: React Strict Mode mounts effects twice in dev, and a
+// one-time token must be consumed exactly once per page load.
+const inFlight = new Map<string, Promise<{ res: Response; data: any }>>();
+
+function consumeOnce(token: string) {
+  const existing = inFlight.get(token);
+  if (existing) return existing;
+  const request = postJson<any>('/auth/consume-link', { token });
+  inFlight.set(token, request);
+  return request;
+}
+
 export default function MagicLinkPage() {
   const router = useRouter();
   const [state, setState] = useState<State>('loading');
@@ -28,13 +40,13 @@ export default function MagicLinkPage() {
         return;
       }
       try {
-        const { res, data } = await postJson<any>('/auth/consume-link', { token });
+        const { res, data } = await consumeOnce(token);
         if (cancelled) return;
         if (!res.ok || !data?.Token) {
           setState('error');
           return;
         }
-        saveSession(data.Token, data.User);
+        saveSession(data.User);
         router.replace('/riasec');
       } catch {
         if (!cancelled) setState('error');
@@ -48,7 +60,7 @@ export default function MagicLinkPage() {
   }, [router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 py-12" style={{ backgroundColor: '#F7F9FC' }}>
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 flex items-center justify-center">
           <CapsLogo className="h-12 w-auto" priority />

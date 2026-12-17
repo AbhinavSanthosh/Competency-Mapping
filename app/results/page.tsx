@@ -3,15 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Download, FileText, Loader2, LogOut, Mail, Plus } from 'lucide-react';
+import { Download, FileText, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { CapsIcon } from '@/components/brand/CapsBrand';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BRAND, INK, MUTED } from '@/lib/config';
-import { apiGet, clearSession, firstName, getMe, getToken, logout, postJson, SessionUser } from '@/lib/auth/client';
+import { MainLayout } from '@/components/layout/main-layout';
+import { apiGet, clearSession, getMe } from '@/lib/auth/client';
 
 interface Attempt {
   attemptId: string;
@@ -25,36 +25,34 @@ interface Attempt {
 
 export default function MyResultsPage() {
   const router = useRouter();
-  const [user, setUser] = useState<SessionUser | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-
   const load = useCallback(async () => {
-    if (!getToken()) {
-      router.replace('/auth/login?next=/results');
-      return;
-    }
+    setLoading(true);
     const me = await getMe();
     if (!me) {
       clearSession();
       router.replace('/auth/login?next=/results');
       return;
     }
-    setUser(me);
 
-    const { res, data } = await apiGet<{ Data: Attempt[] }>('/api/users/attempts');
-    if (res.status === 401) {
-      clearSession();
-      router.replace('/auth/login?next=/results');
-      return;
+    try {
+      const { res, data } = await apiGet<{ Data: Attempt[] }>('/api/users/attempts');
+      if (res.status === 401) {
+        clearSession();
+        router.replace('/auth/login?next=/results');
+        return;
+      }
+      if (!res.ok) {
+        throw new Error((data as any)?.Msg || 'Could not load your results');
+      }
+      setAttempts(data.Data || []);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not load your results');
+    } finally {
+      setLoading(false);
     }
-    if (!res.ok) {
-      toast.error((data as any)?.Msg || 'Could not load your results');
-      return;
-    }
-    setAttempts(data.Data || []);
-    setLoading(false);
   }, [router]);
 
   useEffect(() => {
@@ -64,9 +62,7 @@ export default function MyResultsPage() {
   const downloadPdf = async (attempt: Attempt) => {
     setBusy(`pdf-${attempt.attemptId}`);
     try {
-      const token = getToken();
       const res = await fetch(`/backend/api/users/attempts/${attempt.attemptId}/pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
       if (!res.ok) throw new Error('Could not download the report');
@@ -86,24 +82,6 @@ export default function MyResultsPage() {
     }
   };
 
-  const emailReport = async (attempt: Attempt) => {
-    setBusy(`mail-${attempt.attemptId}`);
-    try {
-      const { res, data } = await postJson<any>(`/api/users/attempts/${attempt.attemptId}/email`, {});
-      if (!res.ok) throw new Error(data?.Msg || 'Could not send the email');
-      toast.success(data?.Msg || 'Report sent to your email');
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not send the email');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    router.replace('/auth/login');
-  };
-
   const formatDate = (value: string) =>
     new Date(value).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -111,27 +89,9 @@ export default function MyResultsPage() {
   const latest = attempts[0];
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
-          <Link href="/riasec" className="flex items-center gap-2">
-            <CapsIcon className="h-8 w-8" priority />
-            <span className="font-semibold" style={{ color: INK }}>CAPS</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm sm:block" style={{ color: MUTED }}>
-              {user ? firstName(user.name) : ''}
-            </span>
-            <Button variant="outline" size="sm" onClick={handleLogout}>
-              <LogOut className="mr-2 h-4 w-4" />
-              Log out
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-5 py-10">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <MainLayout>
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-semibold" style={{ color: INK }}>My Results</h1>
             <p className="mt-1 text-sm" style={{ color: MUTED }}>
@@ -200,7 +160,7 @@ export default function MyResultsPage() {
           <>
             <div className="hidden overflow-hidden rounded-lg border bg-white md:block">
               <table className="w-full text-left text-sm">
-                <thead className="border-b bg-slate-50 text-xs uppercase tracking-wide" style={{ color: MUTED }}>
+                <thead className="border-b bg-muted/60 text-xs uppercase tracking-wide" style={{ color: MUTED }}>
                   <tr>
                     <th className="px-5 py-3 font-medium">Test</th>
                     <th className="px-5 py-3 font-medium">Date</th>
@@ -237,19 +197,6 @@ export default function MyResultsPage() {
                             )}
                             <span className="sr-only">Download PDF</span>
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busy === `mail-${attempt.attemptId}`}
-                            onClick={() => emailReport(attempt)}
-                          >
-                            {busy === `mail-${attempt.attemptId}` ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Mail className="h-4 w-4" />
-                            )}
-                            <span className="sr-only">Email report</span>
-                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -284,14 +231,6 @@ export default function MyResultsPage() {
                       >
                         <Download className="h-4 w-4" />
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === `mail-${attempt.attemptId}`}
-                        onClick={() => emailReport(attempt)}
-                      >
-                        <Mail className="h-4 w-4" />
-                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -299,7 +238,7 @@ export default function MyResultsPage() {
             </div>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </MainLayout>
   );
 }

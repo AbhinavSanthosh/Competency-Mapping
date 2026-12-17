@@ -9,7 +9,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Brain, CheckCircle, GripVertical, L
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { apiClient, getUser } from "@/lib/auth/apiClient";
+import { apiClient } from "@/lib/auth/apiClient";
 
 const API_BASE = '/backend/api';
 
@@ -333,15 +333,11 @@ export default function TestPage() {
     setSubmitError(null);
 
     const payload = serializeAnswersForSubmit(answers, surveyId || 'unknown');
-    const user = getUser();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const uname = user?.username || user?.email;
-    if (uname) headers['x-username'] = String(uname);
 
     try {
       const response = await apiClient(`${API_BASE}/users/entry`, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 

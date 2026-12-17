@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { BRAND, INK, MUTED } from '@/lib/config';
-import { getToken, postJson, saveSession } from '@/lib/auth/client';
+import { getMe, postJson, saveSession } from '@/lib/auth/client';
 
 type Form = {
   fullName: string;
@@ -55,9 +55,16 @@ export default function SignupPage() {
   const [touched, setTouched] = useState<Partial<Record<keyof Form, boolean>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [existing, setExisting] = useState(false);
 
   useEffect(() => {
-    if (getToken()) router.replace('/riasec');
+    let cancelled = false;
+    getMe().then((me) => {
+      if (!cancelled && me) router.replace('/riasec');
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   const setField = <K extends keyof Form>(key: K, value: Form[K]) => {
@@ -75,6 +82,7 @@ export default function SignupPage() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setNotice(null);
+    setExisting(false);
 
     const nextErrors = (Object.keys(form) as (keyof Form)[]).reduce((acc, key) => {
       const message = validateField(key, form);
@@ -92,9 +100,17 @@ export default function SignupPage() {
 
     setSubmitting(true);
     try {
+      const email = form.email.trim().toLowerCase();
+      const check = await postJson<{ Exists?: boolean }>('/auth/check-email', { email });
+
+      if (check.res.ok && check.data?.Exists) {
+        setExisting(true);
+        return;
+      }
+
       const { res, data } = await postJson<any>('/auth/signup', {
         fullName: form.fullName.trim(),
-        email: form.email.trim(),
+        email,
         phone: `+91${form.phone.trim()}`,
         className: form.className,
         consent: form.consent,
@@ -105,16 +121,17 @@ export default function SignupPage() {
         return;
       }
 
-      if (data?.Existing) {
-        setNotice(data.Msg || 'If this email is already registered, we have sent you a login link.');
+      // New accounts get an httpOnly session cookie; existing accounts just
+      // receive a login link. Both responses look identical to JavaScript.
+      const me = await getMe();
+      if (me) {
+        saveSession(me);
+        toast.success('You are in. Starting your test...');
+        router.replace('/riasec');
         return;
       }
 
-      if (data?.Token && data?.User) {
-        saveSession(data.Token, data.User);
-        toast.success('Account ready. Welcome to CAPS');
-        router.replace('/riasec');
-      }
+      setNotice(data?.Msg || 'Check your email for the next step.');
     } catch (err: any) {
       toast.error(err?.message || 'Network error. Please try again.');
     } finally {
@@ -172,6 +189,19 @@ export default function SignupPage() {
                   It takes less than a minute. Your test starts right after.
                 </p>
               </div>
+
+              {existing && (
+                <Alert className="mb-5 border-amber-200 bg-amber-50 text-amber-900">
+                  <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span>This email is already registered. Please log in instead.</span>
+                    <Button asChild size="sm" className="shrink-0 text-white" style={{ backgroundColor: BRAND }}>
+                      <Link href={`/auth/login?email=${encodeURIComponent(form.email.trim().toLowerCase())}`}>
+                        Log in
+                      </Link>
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {notice && (
                 <Alert className="mb-5 border-emerald-200 bg-emerald-50 text-emerald-800">

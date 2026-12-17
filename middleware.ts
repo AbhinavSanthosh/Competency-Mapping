@@ -14,9 +14,7 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const hasSession =
-    Boolean(req.cookies.get("cmp_session")?.value) ||
-    Boolean(req.cookies.get("accessToken")?.value);
+  const hasSession = Boolean(req.cookies.get("cmp_session")?.value);
 
   if (!hasSession) {
     const url = req.nextUrl.clone();

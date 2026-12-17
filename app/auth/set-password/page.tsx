@@ -71,7 +71,7 @@ export default function SetPasswordPage() {
         }
         return;
       }
-      saveSession(data.Token, data.User);
+      saveSession(data.User);
       setSuccess(true);
       toast.success('Password set. You are logged in.');
       setTimeout(() => router.replace('/riasec'), 1500);
@@ -83,7 +83,7 @@ export default function SetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 py-12" style={{ backgroundColor: '#F7F9FC' }}>
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#F2E5D8] to-white px-5 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 flex items-center justify-center">
           <CapsLogo className="h-12 w-auto" priority />
