@@ -54,13 +54,20 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [touched, setTouched] = useState<Partial<Record<keyof Form, boolean>>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [existing, setExisting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [next, setNext] = useState('/riasec');
 
   useEffect(() => {
     let cancelled = false;
+    const target = new URLSearchParams(window.location.search).get('next');
+    const safeTarget =
+      target && target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\')
+        ? target
+        : '/riasec';
+    setNext(safeTarget);
     getMe().then((me) => {
-      if (!cancelled && me) router.replace('/riasec');
+      if (!cancelled && me) router.replace(safeTarget);
     });
     return () => {
       cancelled = true;
@@ -69,6 +76,10 @@ export default function SignupPage() {
 
   const setField = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key === 'email') {
+      setExisting(false);
+      setNotice(null);
+    }
     if (touched[key]) {
       setErrors((prev) => ({ ...prev, [key]: validateField(key, { ...form, [key]: value }) }));
     }
@@ -101,8 +112,7 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       const email = form.email.trim().toLowerCase();
-      const check = await postJson<{ Exists?: boolean }>('/auth/check-email', { email });
-
+      const check = await postJson<{ Status?: boolean; Exists?: boolean }>('/auth/check-email', { email });
       if (check.res.ok && check.data?.Exists) {
         setExisting(true);
         return;
@@ -127,7 +137,7 @@ export default function SignupPage() {
       if (me) {
         saveSession(me);
         toast.success('You are in. Starting your test...');
-        router.replace('/riasec');
+        router.replace(next);
         return;
       }
 
@@ -138,6 +148,12 @@ export default function SignupPage() {
       setSubmitting(false);
     }
   };
+
+  const loginParams = new URLSearchParams();
+  if (form.email.trim()) loginParams.set('email', form.email.trim().toLowerCase());
+  if (next !== '/riasec') loginParams.set('next', next);
+  const loginQuery = loginParams.toString();
+  const loginHref = loginQuery ? `/auth/login?${loginQuery}` : '/auth/login';
 
   return (
     <div className="min-h-screen bg-white lg:grid lg:grid-cols-2">
@@ -192,12 +208,15 @@ export default function SignupPage() {
 
               {existing && (
                 <Alert className="mb-5 border-amber-200 bg-amber-50 text-amber-900">
-                  <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                     <span>This email is already registered. Please log in instead.</span>
-                    <Button asChild size="sm" className="shrink-0 text-white" style={{ backgroundColor: BRAND }}>
-                      <Link href={`/auth/login?email=${encodeURIComponent(form.email.trim().toLowerCase())}`}>
-                        Log in
-                      </Link>
+                    <Button
+                      asChild
+                      size="sm"
+                      className="h-8 text-white hover:opacity-90"
+                      style={{ backgroundColor: BRAND }}
+                    >
+                      <Link href={loginHref}>Log in</Link>
                     </Button>
                   </AlertDescription>
                 </Alert>
@@ -312,7 +331,7 @@ export default function SignupPage() {
 
               <p className="mt-6 text-center text-sm" style={{ color: MUTED }}>
                 Already have an account?{' '}
-                <Link href="/auth/login" className="font-medium hover:underline" style={{ color: BRAND }}>
+                <Link href={loginHref} className="font-medium hover:underline" style={{ color: BRAND }}>
                   Log in
                 </Link>
               </p>

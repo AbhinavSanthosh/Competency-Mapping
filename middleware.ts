@@ -18,7 +18,7 @@ export function middleware(req: NextRequest) {
 
   if (!hasSession) {
     const url = req.nextUrl.clone();
-    url.pathname = "/auth/login";
+    url.pathname = "/auth/signup";
     url.search = "";
     if (pathname !== "/") {
       url.searchParams.set("next", `${pathname}${search}`);

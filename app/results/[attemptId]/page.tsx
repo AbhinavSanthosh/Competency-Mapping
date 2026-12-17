@@ -12,10 +12,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { BRAND, INK, MUTED } from '@/lib/config';
 import { MainLayout } from '@/components/layout/main-layout';
 import { apiGet, clearSession } from '@/lib/auth/client';
+import { formatHollandAlignment, formatHollandCode } from '@/lib/holland';
 
 interface Trait {
   trait: string;
-  description: string;
   score: number;
   maxScore?: number;
   percent: number | null;
@@ -62,8 +62,6 @@ interface Report {
   maxScore?: number;
   percent: number | null;
   hollandCode?: string;
-  isFlatProfile?: boolean;
-  hasTieAtCutoff?: boolean;
   aiStatus?: 'pending' | 'completed' | 'failed' | 'not_applicable';
   aiAnalysis?: AiAnalysis | null;
   traits: Trait[];
@@ -285,20 +283,11 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
                   )}
                   {report.hollandCode && (
                     <span
-                      className="rounded-full px-2.5 py-1 font-semibold"
+                      className="rounded-full px-3 py-1 font-semibold"
                       style={{ backgroundColor: '#EEF4FF', color: BRAND }}
+                      title="Holland Code"
                     >
-                      Holland Code {report.hollandCode}
-                    </span>
-                  )}
-                  {report.isFlatProfile && (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium" style={{ color: MUTED }}>
-                      Flat profile
-                    </span>
-                  )}
-                  {report.hasTieAtCutoff && (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium" style={{ color: MUTED }}>
-                      Tie at cutoff
+                      {formatHollandCode(report.hollandCode)}
                     </span>
                   )}
                 </div>
@@ -355,9 +344,6 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
                           style={{ width: `${trait.percent}%`, backgroundColor: BRAND }}
                         />
                       </div>
-                    )}
-                    {trait.description && (
-                      <p className="text-xs" style={{ color: MUTED }}>{trait.description}</p>
                     )}
                   </div>
                 ))}
@@ -486,7 +472,7 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
                 {report.aiAnalysis.growthAndBlindSpots?.length > 0 && (
                   <Card className="border-0 shadow-sm">
                     <CardContent className="space-y-4 p-8">
-                      <h2 className="text-xl font-semibold" style={{ color: INK }}>Growth and blind spots</h2>
+                      <h2 className="text-xl font-semibold" style={{ color: INK }}>Watch-Outs & Tips</h2>
                       {report.aiAnalysis.growthAndBlindSpots.map((item) => (
                         <div key={`${item.trait}-${item.blindSpot}`} className="rounded-lg border p-4">
                           <p className="text-sm font-semibold" style={{ color: INK }}>{item.trait}</p>
@@ -509,12 +495,15 @@ export default function ReportPage({ params }: { params: { attemptId: string } }
                           <div key={`${match.role}-${match.industry}`} className="rounded-lg p-4" style={{ backgroundColor: '#F7F9FC' }}>
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="font-semibold" style={{ color: INK }}>{match.role}</h3>
-                              <span
-                                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                                style={{ backgroundColor: '#EEF4FF', color: BRAND }}
-                              >
-                                {match.hollandAlignment}
-                              </span>
+                              {match.hollandAlignment && (
+                                <span
+                                  className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                  style={{ backgroundColor: '#EEF4FF', color: BRAND }}
+                                  title="Trait fit"
+                                >
+                                  {formatHollandAlignment(match.hollandAlignment)}
+                                </span>
+                              )}
                             </div>
                             <p className="mt-1 text-xs font-medium" style={{ color: BRAND }}>{match.industry}</p>
                             <p className="mt-2 text-sm leading-relaxed" style={{ color: MUTED }}>{match.whyItFits}</p>
