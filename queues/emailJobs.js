@@ -57,4 +57,13 @@ function enqueueReportEmail(attemptId, { retryFinished = false } = {}) {
   })());
 }
 
-module.exports = { AUTH_EMAIL_QUEUE, enqueueAuthEmail, enqueueReportEmail };
+async function closeEmailQueues() {
+  const { redisClient } = require('../database/redis');
+  try {
+    await Promise.all([authQueue.close(), reportQueue.close()]);
+  } finally {
+    redisClient.disconnect();
+  }
+}
+
+module.exports = { AUTH_EMAIL_QUEUE, enqueueAuthEmail, enqueueReportEmail, closeEmailQueues };
