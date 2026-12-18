@@ -91,6 +91,7 @@ async function safeSend(build) {
 async function passwordLinkAlreadySent(userId) {
   const sent = await OutboundEmail.findOne({
     kind: new RegExp(`^set_password:${String(userId)}:`),
+    provider: { $ne: 'outbox' },
     status: { $in: ['sent', 'pending'] },
   }).lean();
   return Boolean(sent);
