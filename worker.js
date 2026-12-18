@@ -1,21 +1,20 @@
 // worker.js
 require("dotenv").config();
 const http = require("http");
-const mongoose = require("mongoose");
 
 // Watchers
 const { startSurveyResponseWatcher } = require("./watchers/resultWatcher");
 const { startTestIndexWatcher, buildSingleTestIndex } = require("./watchers/IndexWatcher");
 
 // BullMQ queues
-const resultQueue = require("./queues/resultQueue");
-const indexQueue = require("./queues/indexQueue");
-const emailQueue = require("./queues/emailQueue");
+const { AUTH_EMAIL_QUEUE, enqueueReportEmail } = require("./queues/emailJobs");
 
 // Models / Utils
 const SurveyResponse = require("./models/suvey-response");
 const { generateResultFromSurvey } = require("./utils/resultGenerator");
 const { sendReportEmailForAttempt } = require("./utils/reportMailer");
+const { retryOutbound } = require("./utils/mailer");
+const { createEmailProcessors } = require("./utils/emailProcessors");
 
 // BullMQ Worker
 const { Worker } = require("bullmq");
@@ -72,21 +71,7 @@ const resultWorker = new Worker(
     await generateResultFromSurvey(doc);
     console.log(`�o. Result generated for: ${attemptId}`);
 
-    try {
-      await emailQueue.add(
-        "reportEmail",
-        { attemptId: String(attemptId) },
-        {
-          jobId: `reportEmail-${attemptId}`,
-          attempts: 3,
-          backoff: { type: "exponential", delay: 5000 },
-          removeOnComplete: 100,
-          removeOnFail: 200,
-        }
-      );
-    } catch (err) {
-      console.error("�?O Could not queue report email:", err.message);
-    }
+    await enqueueReportEmail(attemptId);
   },
   { connection: redisConnection }
 );
@@ -99,24 +84,21 @@ resultWorker.on("failed", (job, err) => {
 // ===================================================
 // dYYc EMAIL WORKER �?" consumes emailQueue jobs
 // ===================================================
-const emailWorker = new Worker(
-  "emailQueue",
-  async (job) => {
-    const attemptId = job.data.attemptId;
-    console.log(`dY"c Processing report email: ${attemptId}`);
-
-    const outcome = await sendReportEmailForAttempt(attemptId);
-    if (!outcome.ok) {
-      console.log(`�s��,? Report email not sent (${outcome.reason || outcome.status || "unknown"}): ${attemptId}`);
-    }
-  },
-  { connection: redisConnection }
-);
-
-emailWorker.on("failed", (job, err) => {
-  console.error(`Email job failed (${job && job.data && job.data.attemptId}):`, err && err.stack ? err.stack : err);
+const { processReport, processAuth } = createEmailProcessors({
+  sendReportEmailForAttempt,
+  retryOutbound,
 });
+const emailWorker = new Worker("emailQueue", processReport, { connection: redisConnection });
+const authEmailWorker = new Worker(AUTH_EMAIL_QUEUE, processAuth, { connection: redisConnection });
 
+for (const worker of [emailWorker, authEmailWorker]) {
+  worker.on("failed", (job, error) => {
+    console.error(`Email job failed (${worker.name}, ${job?.id}):`, error.message);
+  });
+  worker.on("error", (error) => {
+    console.error(`Email worker error (${worker.name}):`, error.message);
+  });
+}
 
 // ===================================================
 // 🟦 INDEX WORKER — consumes indexQueue jobs only

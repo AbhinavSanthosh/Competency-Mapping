@@ -238,10 +238,36 @@ async function sendMailLogged({ to, subject, html, text, kind, attachment, paylo
   return deliver(record, message);
 }
 
+// Store message bodies and sign-in links in the existing Mongo outbox, not Redis.
+async function queueAuthEmail({ to, subject, html, text, kind, payload }) {
+  const { enqueueAuthEmail } = require('../queues/emailJobs');
+  const record = await OutboundEmail.create({
+    to, subject, kind, status: 'pending', payload: { ...payload, html, text },
+  });
+  try {
+    await enqueueAuthEmail(record._id);
+  } catch (error) {
+    // The enqueue deadline can expire after Redis accepted the job. Only
+    // change a record still pending; a worker may already have delivered it.
+    await OutboundEmail.updateOne(
+      { _id: record._id, status: 'pending' },
+      { $set: { status: 'failed', error: 'Email enqueue not confirmed' } }
+    );
+    throw error;
+  }
+  return record;
+}
+
 async function retryOutbound(id) {
   const record = await OutboundEmail.findById(id);
   if (!record) return null;
   if (record.status === 'sent') return record;
+  if (record.payload?.expiresAt && new Date(record.payload.expiresAt) <= new Date()) {
+    record.status = 'failed';
+    record.error = 'Email link expired before delivery';
+    await record.save();
+    return { status: 'expired' };
+  }
   const attachment = deserializeAttachment(record.payload && record.payload.attachment);
   const html = (record.payload && record.payload.html) || '';
   const text = (record.payload && record.payload.text) || '';
@@ -257,6 +283,7 @@ async function hasSentKind(kind) {
 module.exports = {
   sendEmail,
   sendMailLogged,
+  queueAuthEmail,
   retryOutbound,
   hasSentKind,
   sesConfigured,
