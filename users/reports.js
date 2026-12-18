@@ -7,14 +7,14 @@ const Test = require('../models/TestsSchema');
 const Question = require('../models/questionsSchema');
 const User = require('../models/Login');
 const { generateResultFromSurvey } = require('../utils/resultGenerator');
-const { buildReport, scoreTraits, scoreLine } = require('../utils/report');
+const { buildReport, scoreTraits } = require('../utils/report');
 const {
   RIASEC_SURVEY_ID,
   buildEndorsedStatementsByTopTrait,
 } = require('../utils/riasecProfile');
 const { generateReportPdf } = require('../utils/reportPdf');
-const { sendMailLogged } = require('../utils/mailer');
-const { reportEmail } = require('../utils/emailTemplates');
+const { hasSentKind } = require('../utils/mailer');
+const { enqueueReportEmail } = require('../queues/emailJobs');
 const { createUserRateLimiter, getRateLimitConfig } = require('../utils/userRateLimit');
 
 const router = express.Router();
@@ -27,7 +27,6 @@ const reportEmailLimiter = createUserRateLimiter({
   prefix: 'user:rl:attempts:email',
   ...rateLimitConfig.reportEmail,
 });
-const APP_BASE_URL = () => (process.env.APP_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
 
 function currentUser(req) {
   return req.user || {};
@@ -306,37 +305,11 @@ router.post('/:attemptId/email', reportEmailLimiter, async (req, res) => {
       return res.status(404).json({ Status: false, Msg: 'Report not found' });
     }
 
-    const link = `${APP_BASE_URL()}/results/${report.attemptId}`;
-    const email = reportEmail({
-      firstName: report.user.firstName,
-      testName: report.testName,
-      scoreLine: scoreLine(report),
-      link,
-      report,
-    });
-    const pdf = await generateReportPdf(report);
-
-    const record = await sendMailLogged({
-      to: report.user.email,
-      subject: `Your ${report.testName} report`,
-      kind: `report:${report.attemptId}`,
-      html: email.html,
-      text: email.text,
-      attachment: {
-        filename: `report-${report.attemptId}.pdf`,
-        contentType: 'application/pdf',
-        content: pdf,
-      },
-      payload: { attemptId: report.attemptId },
-    });
-
-    return res.json({
-      Status: true,
-      Msg:
-        record.status === 'sent'
-          ? 'Report emailed to you.'
-          : 'We queued the report email and will retry if needed.',
-    });
+    if (await hasSentKind(`report:${report.attemptId}`)) {
+      return res.json({ Status: true, Msg: 'Report already emailed to you.' });
+    }
+    await enqueueReportEmail(report.attemptId, { retryFinished: true });
+    return res.status(202).json({ Status: true, Msg: 'Report email queued.' });
   } catch (err) {
     console.error('Report email error:', err.message || err);
     return res.status(500).json({ Status: false, Msg: 'Could not email the report' });

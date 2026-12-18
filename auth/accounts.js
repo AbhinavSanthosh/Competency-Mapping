@@ -14,8 +14,8 @@ const {
   publicUser,
 } = require('../utils/session');
 const { issueCsrf, requireCsrf, requireSameOrigin } = require('../utils/csrf');
-const { createToken, consumeToken } = require('../utils/tokens');
-const { sendMailLogged } = require('../utils/mailer');
+const { createToken, consumeToken, TOKEN_TTL_MS } = require('../utils/tokens');
+const { queueAuthEmail } = require('../utils/mailer');
 const {
   passwordSetEmail,
   loginLinkEmail,
@@ -26,7 +26,7 @@ const router = express.Router();
 router.use(cookieParser());
 
 const GENERIC_LINK_MSG =
-  "If this email is registered, we've sent you a link to log in.";
+  "If this email is registered, you should receive a link shortly.";
 
 function appBaseUrl() {
   return (process.env.APP_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
@@ -99,39 +99,39 @@ async function passwordLinkAlreadySent(userId) {
 async function sendPasswordEmail(user, rawToken) {
   const link = `${appBaseUrl()}/auth/set-password?token=${encodeURIComponent(rawToken)}`;
   const email = passwordSetEmail({ firstName: String(user.name).split(' ')[0], link });
-  await sendMailLogged({
+  await queueAuthEmail({
     to: user.email,
     subject: 'Set your password',
     kind: `set_password:${user._id}:${Date.now()}`,
     html: email.html,
     text: email.text,
-    payload: { link },
+    payload: { link, expiresAt: new Date(Date.now() + TOKEN_TTL_MS) },
   });
 }
 
 async function sendLoginEmail(user, rawToken) {
   const link = `${appBaseUrl()}/auth/magic?token=${encodeURIComponent(rawToken)}`;
   const email = loginLinkEmail({ firstName: String(user.name).split(' ')[0], link });
-  await sendMailLogged({
+  await queueAuthEmail({
     to: user.email,
     subject: 'Log in to Competency Mapping',
     kind: `login_link:${user._id}:${Date.now()}`,
     html: email.html,
     text: email.text,
-    payload: { link },
+    payload: { link, expiresAt: new Date(Date.now() + TOKEN_TTL_MS) },
   });
 }
 
 async function sendForgotEmail(user, rawToken) {
   const link = `${appBaseUrl()}/auth/set-password?token=${encodeURIComponent(rawToken)}`;
   const email = forgotPasswordEmail({ firstName: String(user.name).split(' ')[0], link });
-  await sendMailLogged({
+  await queueAuthEmail({
     to: user.email,
     subject: 'Reset your Competency Mapping password',
     kind: `forgot:${user._id}:${Date.now()}`,
     html: email.html,
     text: email.text,
-    payload: { link },
+    payload: { link, expiresAt: new Date(Date.now() + TOKEN_TTL_MS) },
   });
 }
 
@@ -331,14 +331,14 @@ router.post(
       }
       const user = await resolveUser(req);
       if (await passwordLinkAlreadySent(user._id)) {
-        return res.json({ Status: true, Msg: 'If your email is registered, we sent you a link.' });
+        return res.json({ Status: true, Msg: 'If your email is registered, you should receive a link shortly.' });
       }
       const raw = await createToken(user._id, 'set_password');
       await sendPasswordEmail(user, raw);
-      return res.json({ Status: true, Msg: 'If your email is registered, we sent you a link.' });
+      return res.json({ Status: true, Msg: 'If your email is registered, you should receive a link shortly.' });
     } catch (err) {
       console.error('Resend error:', err.message || err);
-      return res.json({ Status: true, Msg: 'If your email is registered, we sent you a link.' });
+      return res.json({ Status: true, Msg: 'If your email is registered, you should receive a link shortly.' });
     }
   }
 );
